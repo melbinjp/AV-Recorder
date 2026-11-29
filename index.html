@@ -134,6 +134,9 @@
               <button type="button" data-prompter="edit" aria-label="Edit script" title="Edit script">
                 <svg class="icon" aria-hidden="true"><use href="#i-pencil-simple"></use></svg>
               </button>
+              <button type="button" data-prompter="float" id="prompterFloatBtn" aria-label="Float teleprompter on top of other windows" title="Float teleprompter on top of other windows" hidden>
+                <svg class="icon" aria-hidden="true"><use href="#i-picture-in-picture"></use></svg>
+              </button>
               <button type="button" data-prompter="close" aria-label="Hide teleprompter" title="Hide">
                 <svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg>
               </button>
@@ -154,7 +157,7 @@
         <div class="control-bar" id="controlBar">
           <div class="control-primary">
             <button type="button" class="ctl" id="muteBtn" aria-pressed="false" title="Mute microphone (M)">
-              <svg class="icon" aria-hidden="true"><use href="#i-microphone"></use></svg><span class="ctl-label">Mute</span>
+              <svg class="icon" aria-hidden="true"><use href="#i-microphone"></use></svg><span class="ctl-label">Mute mic</span>
             </button>
             <button type="button" class="record-btn" id="recordBtn" aria-label="Start recording (R)">
               <span class="record-btn-inner" aria-hidden="true"></span>
@@ -165,22 +168,22 @@
           </div>
           <div class="control-secondary">
             <button type="button" class="ctl" id="flipBtn" title="Switch between front and back camera" hidden>
-              <svg class="icon" aria-hidden="true"><use href="#i-camera-rotate"></use></svg><span class="ctl-label">Flip</span>
+              <svg class="icon" aria-hidden="true"><use href="#i-camera-rotate"></use></svg><span class="ctl-label">Flip camera</span>
             </button>
-            <button type="button" class="ctl" id="reshareBtn" title="Choose a different window or tab to share" hidden>
-              <svg class="icon" aria-hidden="true"><use href="#i-monitor"></use></svg><span class="ctl-label">Share</span>
+            <button type="button" class="ctl" id="reshareBtn" title="Choose a different window or tab to record" hidden>
+              <svg class="icon" aria-hidden="true"><use href="#i-monitor"></use></svg><span class="ctl-label">Change window</span>
             </button>
-            <button type="button" class="ctl" id="camToggleBtn" aria-pressed="false" title="Hide the camera bubble (C)" hidden>
-              <svg class="icon" aria-hidden="true"><use href="#i-camera-slash"></use></svg><span class="ctl-label">Hide cam</span>
+            <button type="button" class="ctl" id="camToggleBtn" aria-pressed="false" title="Hide or show camera bubble (C)" hidden>
+              <svg class="icon" aria-hidden="true"><use href="#i-camera-slash"></use></svg><span class="ctl-label">Hide camera</span>
             </button>
-            <button type="button" class="ctl" id="snapshotBtn" title="Save a still image, e.g. for a thumbnail (S)" disabled>
-              <svg class="icon" aria-hidden="true"><use href="#i-image"></use></svg><span class="ctl-label">Photo</span>
+            <button type="button" class="ctl" id="snapshotBtn" title="Save the current frame as a PNG image (S)" disabled>
+              <svg class="icon" aria-hidden="true"><use href="#i-image"></use></svg><span class="ctl-label">Save frame</span>
             </button>
-            <button type="button" class="ctl" id="prompterBtn" aria-pressed="false" title="Teleprompter (T)">
-              <svg class="icon" aria-hidden="true"><use href="#i-scroll"></use></svg><span class="ctl-label">Prompter</span>
+            <button type="button" class="ctl" id="prompterBtn" aria-pressed="false" title="Show or hide scrolling script (T)">
+              <svg class="icon" aria-hidden="true"><use href="#i-scroll"></use></svg><span class="ctl-label">Teleprompter</span>
             </button>
-            <button type="button" class="ctl" id="popoutBtn" title="Floating controls that stay on top of other windows" hidden>
-              <svg class="icon" aria-hidden="true"><use href="#i-picture-in-picture"></use></svg><span class="ctl-label">Pop out</span>
+            <button type="button" class="ctl" id="popoutBtn" title="Open controls and teleprompter in a small window that stays on top of other apps" hidden>
+              <svg class="icon" aria-hidden="true"><use href="#i-picture-in-picture"></use></svg><span class="ctl-label">Float controls</span>
             </button>
           </div>
         </div>
@@ -194,17 +197,14 @@
             <button type="button" class="btn btn-secondary" id="shareBtn" hidden>
               <svg class="icon" aria-hidden="true"><use href="#i-share-network"></use></svg> Share
             </button>
-            <button type="button" class="btn btn-secondary" id="sampleClipNoiseBtn" title="Seek to a quiet moment where background noise plays, then click to learn that noise pattern">
-              <svg class="icon" aria-hidden="true"><use href="#i-microphone"></use></svg> Sample noise
+            <button type="button" class="btn btn-secondary" id="cleanAudioBtn" title="Automatically remove background hum, hiss, and clicks while keeping your voice and original video untouched">
+              <svg class="icon" aria-hidden="true"><use href="#i-waveform"></use></svg> Clean background noise
             </button>
-            <button type="button" class="btn btn-secondary" id="cleanAudioBtn" title="Remove background noise pattern without re-encoding video">
-              <svg class="icon" aria-hidden="true"><use href="#i-waveform"></use></svg> Clean noise
+            <button type="button" class="btn btn-secondary" id="frameBtn" title="Save the current frame as a PNG thumbnail">
+              <svg class="icon" aria-hidden="true"><use href="#i-image"></use></svg> Save thumbnail
             </button>
-            <button type="button" class="btn btn-secondary" id="frameBtn" title="Save the current frame as an image, e.g. for a thumbnail">
-              <svg class="icon" aria-hidden="true"><use href="#i-image"></use></svg> Save frame
-            </button>
-            <button type="button" class="btn btn-secondary" id="wavBtn" title="Save the sound as an uncompressed WAV file for editing">
-              <svg class="icon" aria-hidden="true"><use href="#i-file-audio"></use></svg> WAV
+            <button type="button" class="btn btn-secondary" id="wavBtn" title="Export the audio track as an uncompressed WAV file">
+              <svg class="icon" aria-hidden="true"><use href="#i-file-audio"></use></svg> Audio only (WAV)
             </button>
             <button type="button" class="btn btn-ghost btn-danger-ghost" id="deleteBtn">
               <svg class="icon" aria-hidden="true"><use href="#i-trash"></use></svg> Delete
@@ -289,7 +289,7 @@
         </details>
 
         <details class="setting-group" open>
-          <summary><svg class="icon" aria-hidden="true"><use href="#i-waveform"></use></svg> Audio mixer &amp; noise clean</summary>
+          <summary><svg class="icon" aria-hidden="true"><use href="#i-waveform"></use></svg> Audio mixer</summary>
           <div class="setting-body">
             <div class="field">
               <label for="micGain">Microphone volume <output id="micGainValue" for="micGain">100%</output></label>
@@ -300,23 +300,14 @@
               <input type="range" id="systemGain" min="0" max="300" step="5" value="100">
             </div>
             <div class="noise-box">
-              <label class="check"><input type="checkbox" id="voicePolish" checked> Voice priority polish <span class="hint-inline">(removes clicks, pops &amp; spikes)</span></label>
-              <label class="check"><input type="checkbox" id="patternDenoise"> Cancel sampled noise pattern</label>
-              <div class="field">
-                <label for="denoiseStrength">Cancellation strength <output id="denoiseStrengthValue" for="denoiseStrength">75%</output></label>
-                <input type="range" id="denoiseStrength" min="0" max="100" step="5" value="75">
-              </div>
               <div class="noise-actions">
                 <button type="button" class="btn btn-sm btn-secondary" id="sampleNoiseBtn">
-                  <svg class="icon" aria-hidden="true"><use href="#i-waveform"></use></svg> Sample noise (2.5s)
+                  <svg class="icon" aria-hidden="true"><use href="#i-waveform"></use></svg> Calibrate room hum (2.5s)
                 </button>
-                <button type="button" class="btn btn-sm btn-ghost" id="clearNoiseBtn" hidden>Clear</button>
+                <button type="button" class="btn btn-sm btn-ghost" id="clearNoiseBtn" hidden>Reset</button>
               </div>
               <p class="hint" id="noiseProfileStatus"></p>
             </div>
-            <label class="check"><input type="checkbox" id="noiseSuppression"> Browser voice noise filter</label>
-            <label class="check"><input type="checkbox" id="echoCancellation"> Echo cancellation <span class="hint-inline">(turn off with headphones)</span></label>
-            <label class="check"><input type="checkbox" id="autoGainControl"> Automatic volume</label>
             <div class="field" data-modes="audio">
               <label for="audioFormat">File format</label>
               <select id="audioFormat"></select>
@@ -390,9 +381,6 @@
               </select>
             </div>
             <label class="check"><input type="checkbox" id="countdownBeep"> Beep during the countdown</label>
-            <label class="check" id="floatingControlsField" hidden>
-              <input type="checkbox" id="floatingControls"> Floating controls when recording the screen
-            </label>
           </div>
         </details>
 
@@ -409,8 +397,8 @@
         <div class="library-tools">
           <div class="library-storage" id="libraryStorage" hidden></div>
           <input type="file" id="importMediaInput" accept="video/*,audio/*" hidden>
-          <button type="button" class="btn btn-sm btn-secondary" id="importCleanBtn" title="Pick a recorded video or audio file from your device and remove background noise">
-            <svg class="icon" aria-hidden="true"><use href="#i-waveform"></use></svg> Clean a video…
+          <button type="button" class="btn btn-sm btn-secondary" id="importCleanBtn" title="Pick any recorded video or audio file from your computer and clean its background noise without re-encoding video">
+            <svg class="icon" aria-hidden="true"><use href="#i-waveform"></use></svg> Clean a video file…
           </button>
           <button type="button" class="btn btn-sm btn-ghost btn-danger-ghost" id="clearLibraryBtn" hidden>Delete all</button>
         </div>
@@ -429,8 +417,11 @@
       <button type="button" class="ctl ctl-sm" data-float="mute" title="Mute microphone (M)">
         <svg class="icon" aria-hidden="true"><use href="#i-microphone"></use></svg><span class="ctl-label">Mute</span>
       </button>
-      <button type="button" class="ctl ctl-sm" data-float="camera" title="Hide the camera bubble (C)" hidden>
+      <button type="button" class="ctl ctl-sm" data-float="camera" title="Hide or show camera bubble (C)" hidden>
         <svg class="icon" aria-hidden="true"><use href="#i-camera-slash"></use></svg><span class="ctl-label">Cam</span>
+      </button>
+      <button type="button" class="ctl ctl-sm" data-float="prompter" title="Show or hide teleprompter script (T)">
+        <svg class="icon" aria-hidden="true"><use href="#i-scroll"></use></svg><span class="ctl-label">Script</span>
       </button>
       <button type="button" class="ctl ctl-sm" data-float="pause" title="Pause (P)">
         <svg class="icon" aria-hidden="true"><use href="#i-pause-fill"></use></svg><span class="ctl-label">Pause</span>

@@ -2,6 +2,13 @@
 
 Each release bumps the version in `js/version.js` and adds a section here. A test fails if they disagree.
 
+## 2.2.1 (2026-11-29)
+
+**Simplified & Automated**
+- Replaced cryptic button labels (`Pop out`, `Prompter`, `Share`, `Photo`, `WAV`) with self-explanatory names (`Float teleprompter` / `Float controls` / `Dock window`, `Teleprompter`, `Change window`, `Save frame`, `Save thumbnail`, `Audio only (WAV)`).
+- Turning the Teleprompter on in screen-capture preview now automatically floats the script and controls above other apps, with a `Script` toggle inside the floating window and a float button directly on the teleprompter bar.
+- Removed 8 redundant audio and review checkboxes/sliders: voice polish, click/pop removal, `-1 dBFS` peak limiting, and non-voiced noise-floor rejection run automatically on every take and in one-click `Clean background noise` (even ignoring spoken words during room-hum calibration).
+
 ## 2.2.0 (2026-11-29)
 
 **Added**

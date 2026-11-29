@@ -48,6 +48,7 @@
     e.popoutBtn.addEventListener('click', function () { self.toggleFloating(); });
 
     this.prompter.onEdit = function () { self.panel.openPrompterEditor(); };
+    this.prompter.onFloat = function () { self.toggleFloating(); };
     this.prompter.onClose = function () { self.setPrompterVisible(false); };
 
     e.floatPanel.addEventListener('click', function (ev) {
@@ -56,6 +57,7 @@
       var action = btn.getAttribute('data-float');
       if (action === 'mute') self.toggleMute();
       else if (action === 'camera') self.toggleCamera();
+      else if (action === 'prompter') self.setPrompterVisible(!S.prompter.visible);
       else if (action === 'pause') self.togglePause();
       else if (action === 'record') self.onRecordPressed(true);
     });
@@ -218,7 +220,7 @@
   // ---------------------------------------------------------------- floating
 
   App.prototype.maybeOpenFloating = function () {
-    if (!S.floatingControls || !MODES[S.mode].screen || !AVR.FloatingControls.supported() || this.floating.isOpen()) return;
+    if (!MODES[S.mode].screen || !AVR.FloatingControls.supported() || this.floating.isOpen()) return;
     if (this.capturesFullSingleScreen()) return;
     this.floating.open({ tall: S.prompter.visible }).catch(function () { /* optional */ });
   };
@@ -229,11 +231,11 @@
       return;
     }
     if (this.capturesFullSingleScreen()) {
-      AVR.toast('Floating controls would appear in an Entire screen recording. Use Share to pick a window or tab instead.', 'warning', { timeout: 9000 });
+      AVR.toast('Floating window would appear in an Entire screen recording. Use Change window to pick a window or tab instead.', 'warning', { timeout: 9000 });
       return;
     }
     this.floating.open({ tall: S.prompter.visible }).catch(function (err) {
-      AVR.toast('Could not open floating controls: ' + (err && err.message ? err.message : 'blocked by the browser'), 'warning');
+      AVR.toast('Could not open floating window: ' + (err && err.message ? err.message : 'blocked by the browser'), 'warning');
     });
   };
 
@@ -349,6 +351,11 @@
     S.prompter.visible = !!visible;
     AVR.saveSettings();
     this.panel.syncPrompter();
+    // Turning the teleprompter on in screen-capture preview automatically
+    // floats it into its own uncaptured window so it stays readable above apps.
+    if (visible && MODES[S.mode].screen && (this.state === 'preview' || this.state === 'recording' || this.state === 'paused')) {
+      this.maybeOpenFloating();
+    }
     this.syncPrompterHost();
     this.render();
   };
@@ -433,7 +440,7 @@
     e.muteBtn.disabled = !hasMic;
     e.muteBtn.setAttribute('aria-pressed', String(this.muted));
     e.muteBtn.classList.toggle('danger', this.muted);
-    setCtl(e.muteBtn, this.muted ? 'microphone-slash-fill' : 'microphone', this.muted ? 'Unmute' : 'Mute');
+    setCtl(e.muteBtn, this.muted ? 'microphone-slash-fill' : 'microphone', this.muted ? 'Unmute mic' : 'Mute mic');
 
     e.reshareBtn.hidden = !(m.screen && st === 'preview');
     e.reshareBtn.disabled = live || st === 'countdown' || st === 'starting' || st === 'saving';
@@ -441,18 +448,29 @@
     e.camToggleBtn.hidden = mode !== 'screencam';
     e.camToggleBtn.disabled = !bubble;
     e.camToggleBtn.setAttribute('aria-pressed', String(this.cameraHidden));
-    setCtl(e.camToggleBtn, this.cameraHidden ? 'camera' : 'camera-slash', this.cameraHidden ? 'Show cam' : 'Hide cam');
+    setCtl(e.camToggleBtn, this.cameraHidden ? 'camera' : 'camera-slash', this.cameraHidden ? 'Show camera' : 'Hide camera');
 
     // Flip only helps with more than one camera; before permission the count is unknown.
     e.flipBtn.hidden = !(P.isMobile && m.cam && this.cameraCount !== 1 && this.cameraCount !== 0);
     e.flipBtn.disabled = live || st === 'countdown' || st === 'starting';
 
+    e.snapshotBtn.hidden = mode === 'audio' || st === 'idle';
     e.snapshotBtn.disabled = mode === 'audio' || !hasPreview;
     e.prompterBtn.setAttribute('aria-pressed', String(!!S.prompter.visible));
     e.prompterBtn.classList.toggle('active', !!S.prompter.visible);
 
-    e.popoutBtn.hidden = !(AVR.FloatingControls.supported() && m.screen);
-    e.popoutBtn.classList.toggle('active', this.floating.isOpen());
+    var canFloat = AVR.FloatingControls.supported() && m.screen;
+    var isFloated = this.floating.isOpen();
+    e.popoutBtn.hidden = !canFloat;
+    e.popoutBtn.classList.toggle('active', isFloated);
+    setCtl(
+      e.popoutBtn,
+      'picture-in-picture',
+      isFloated ? 'Dock window' : (S.prompter.visible ? 'Float teleprompter' : 'Float controls')
+    );
+    if (e.prompterFloatBtn) {
+      e.prompterFloatBtn.hidden = !(canFloat && !isFloated && !this.capturesFullSingleScreen());
+    }
 
     // Settings that cannot change mid-recording
     var hasSysAudio = !!this.sources.track('screen', 'audio');
@@ -476,6 +494,7 @@
     var fPause = $('[data-float="pause"]', fp);
     var fMute = $('[data-float="mute"]', fp);
     var fCam = $('[data-float="camera"]', fp);
+    var fPrompter = $('[data-float="prompter"]', fp);
     e.floatStatus.classList.toggle('live', live);
     e.floatStatus.classList.toggle('paused', st === 'paused');
     if (!live && st !== 'countdown') e.floatTime.textContent = st === 'saving' ? 'Saving…' : 'Ready';
@@ -488,6 +507,7 @@
     setCtl(fMute, this.muted ? 'microphone-slash-fill' : 'microphone', this.muted ? 'Unmute' : 'Mute');
     fCam.hidden = !bubble;
     setCtl(fCam, this.cameraHidden ? 'camera' : 'camera-slash', 'Cam');
+    if (fPrompter) fPrompter.classList.toggle('active', !!S.prompter.visible);
   };
 
   function boot() {

@@ -1,5 +1,5 @@
-// The settings sidebar: binds every control to AVR.settings, saves changes,
-// and tells the app when something needs acting on. It never touches media.
+// The settings sidebar: binds only the essential user controls to AVR.settings
+// while voice protection, click removal, and floating behavior run automatically.
 (function (AVR) {
   'use strict';
 
@@ -7,12 +7,6 @@
   var S = AVR.settings;
   var P = AVR.platform;
 
-  // handlers: videoChanged(), deviceChanged(kind), micProcessingChanged(),
-  //   mirrorChanged(), systemAudioChanged(), micGainChanged(gain),
-  //   systemGainChanged(gain), denoiseChanged(enabled, strength),
-  //   sampleNoiseRequested(), clearNoiseRequested(),
-  //   bubbleChanged(), prompterVisibilityChanged(visible), qualityChanged(),
-  //   outputSize() -> {width, height} | null
   function SettingsPanel(prompter, handlers) {
     this.prompter = prompter;
     this.h = handlers;
@@ -20,11 +14,10 @@
       'videoSource', 'audioSource', 'mirrorCamera', 'systemAudio', 'systemAudioHint', 'permissionHint',
       'resolution', 'fps', 'quality', 'aspect', 'videoFormat', 'audioFormat', 'qualityHint',
       'micGain', 'micGainValue', 'systemGain', 'systemGainValue',
-      'voicePolish', 'patternDenoise', 'denoiseStrength', 'denoiseStrengthValue', 'sampleNoiseBtn', 'clearNoiseBtn', 'noiseProfileStatus',
-      'noiseSuppression', 'echoCancellation', 'autoGainControl', 'prompterVisible',
-      'prompterScript', 'prompterSpeed', 'prompterSpeedValue', 'prompterSize', 'prompterSizeValue',
-      'prompterAutoStart', 'prompterMirror', 'prompterSettings', 'countdown', 'countdownBeep',
-      'floatingControls', 'floatingControlsField',
+      'sampleNoiseBtn', 'clearNoiseBtn', 'noiseProfileStatus',
+      'prompterVisible', 'prompterScript', 'prompterSpeed', 'prompterSpeedValue',
+      'prompterSize', 'prompterSizeValue', 'prompterAutoStart', 'prompterMirror', 'prompterSettings',
+      'countdown', 'countdownBeep',
     ];
     var els = {};
     ids.forEach(function (id) { els[id] = document.getElementById(id); });
@@ -81,12 +74,7 @@
 
     check(e.mirrorCamera, S, 'mirror', h.mirrorChanged);
     check(e.systemAudio, S, 'systemAudio', h.systemAudioChanged);
-    ['noiseSuppression', 'echoCancellation', 'autoGainControl'].forEach(function (key) {
-      check(e[key], S, key, h.micProcessingChanged);
-    });
     check(e.countdownBeep, S, 'countdownBeep');
-    check(e.floatingControls, S, 'floatingControls');
-    e.floatingControlsField.hidden = !AVR.FloatingControls.supported();
 
     e.micGain.value = Math.round(S.micGain * 100);
     e.micGainValue.textContent = e.micGain.value + '%';
@@ -106,21 +94,6 @@
       if (h.systemGainChanged) h.systemGainChanged(S.systemGain);
     });
 
-    check(e.voicePolish, S, 'voicePolish', function () {
-      if (h.voicePolishChanged) h.voicePolishChanged(S.voicePolish);
-    });
-    check(e.patternDenoise, S, 'patternDenoise', function () {
-      self.updateNoiseProfileStatus();
-      if (h.denoiseChanged) h.denoiseChanged(S.patternDenoise, S.denoiseStrength / 100);
-    });
-    e.denoiseStrength.value = Math.round(S.denoiseStrength);
-    e.denoiseStrengthValue.textContent = e.denoiseStrength.value + '%';
-    e.denoiseStrength.addEventListener('input', function () {
-      S.denoiseStrength = Number(e.denoiseStrength.value);
-      e.denoiseStrengthValue.textContent = e.denoiseStrength.value + '%';
-      AVR.saveSettings();
-      if (h.denoiseChanged) h.denoiseChanged(S.patternDenoise, S.denoiseStrength / 100);
-    });
     e.sampleNoiseBtn.addEventListener('click', function () {
       if (h.sampleNoiseRequested) h.sampleNoiseRequested();
     });
@@ -175,21 +148,16 @@
   SettingsPanel.prototype.updateNoiseProfileStatus = function (sampling) {
     var e = this.els;
     var has = AVR.dsp && AVR.dsp.hasProfile();
-    e.patternDenoise.checked = !!S.patternDenoise;
     e.clearNoiseBtn.hidden = !has || !!sampling;
     e.sampleNoiseBtn.disabled = !!sampling;
     e.sampleNoiseBtn.classList.toggle('busy', !!sampling);
     if (sampling) {
-      e.noiseProfileStatus.textContent = 'Listening to room noise for 2.5s… stay quiet while fan or hum runs.';
+      e.noiseProfileStatus.textContent = 'Listening to room hum for 2.5s… (even if you speak, voice frames are ignored).';
       return;
     }
-    if (has) {
-      e.noiseProfileStatus.textContent = S.patternDenoise
-        ? 'Noise pattern active: cancelling steady fan/hum on live audio and Clean noise.'
-        : 'Noise pattern saved. Tick above to cancel it live, or use Clean noise on saved videos.';
-    } else {
-      e.noiseProfileStatus.textContent = 'Stay quiet for 2.5s and click Sample noise to capture fan, AC, or hum.';
-    }
+    e.noiseProfileStatus.textContent = has
+      ? 'Room hum calibrated. Clicks, pops, and steady background hum are removed automatically.'
+      : 'Clicks, mic pops, and sudden spikes are removed automatically. In a loud fan/AC room, click above once.';
   };
 
   SettingsPanel.prototype.syncPrompter = function () {
@@ -287,8 +255,7 @@
 
   SettingsPanel.prototype.lock = function (locked, micGainLocked, sysGainLocked) {
     var e = this.els;
-    [e.videoSource, e.audioSource, e.resolution, e.fps, e.quality, e.aspect, e.videoFormat, e.audioFormat,
-      e.noiseSuppression, e.echoCancellation, e.autoGainControl, e.systemAudio].forEach(function (el) {
+    [e.videoSource, e.audioSource, e.resolution, e.fps, e.quality, e.aspect, e.videoFormat, e.audioFormat, e.systemAudio].forEach(function (el) {
       el.disabled = locked;
     });
     e.micGain.disabled = !!micGainLocked;

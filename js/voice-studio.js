@@ -205,15 +205,17 @@
       return out;
     }
 
-    // Uses the median (50th percentile) across frames so occasional breaths or
-    // AGC fluctuations never inflate the noise profile into speech territory.
+    // Sorts frames by RMS energy and takes the median of the quietest frames
+    // (60% during 2.5s calibration, 15% on full clips) so accidental spoken words
+    // are discarded while steady tonal fan/AC hum peaks are captured accurately.
     function learnSpectrum(samples, sampleRate, autoQuiet) {
       if (!samples || samples.length < N) return null;
+      var rate = sampleRate || 48000;
       var re = new Float32Array(N);
       var im = new Float32Array(N);
       var frames = [];
       var energies = [];
-      var stride = samples.length > sampleRate * 20 ? HOP * 2 : HOP;
+      var stride = samples.length > rate * 20 ? HOP * 2 : HOP;
 
       for (var pos = 0; pos + N <= samples.length; pos += stride) {
         var sq = 0;
@@ -234,22 +236,21 @@
       if (!frames.length) return new Float32Array(BINS);
 
       var sel = frames;
-      var quietRms = 0;
-      if (autoQuiet && frames.length >= 6) {
+      var quietRms = energies[0];
+      if (frames.length >= 4) {
         var ord = energies.map(function (e, idx) { return { e: e, idx: idx }; });
         ord.sort(function (a, b) { return a.e - b.e; });
-        var take = Math.max(3, Math.min(40, Math.ceil(ord.length * 0.1)));
+        var frac = autoQuiet ? 0.15 : 0.55;
+        var take = Math.max(3, Math.min(autoQuiet ? 45 : 200, Math.ceil(ord.length * frac)));
         sel = [];
-        for (var m = 0; m < take; m++) sel.push(frames[ord[m].idx]);
+        for (var q = 0; q < take; q++) sel.push(frames[ord[q].idx]);
         quietRms = ord[Math.floor(take * 0.5)].e;
       }
 
       var floor = new Float32Array(BINS);
       var col = new Float32Array(sel.length);
       var medIdx = Math.floor(sel.length * 0.5);
-      // If autoQuiet ran on nonstop speech with zero pauses (quietest RMS > -26 dBFS),
-      // scale conservatively so voice formants are never mistaken for room noise.
-      var safeScale = autoQuiet && quietRms > 0.05 ? 0.25 : 1.0;
+      var safeScale = autoQuiet && quietRms > 0.06 ? 0.25 : 1.0;
       for (var bin = 0; bin < BINS; bin++) {
         for (var f = 0; f < sel.length; f++) col[f] = sel[f][bin];
         col.sort();

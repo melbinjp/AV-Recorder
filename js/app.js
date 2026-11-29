@@ -161,7 +161,7 @@
       'placeholderText', 'previewBtn', 'placeholderNote', 'stageBusy', 'busyText', 'countdownOverlay', 'stageFlash',
       'recBadge', 'recBadgeLabel', 'recBadgeTime', 'stageChip', 'stageHint', 'meterRow', 'meterFill', 'meterPeak',
       'meterDb', 'meter', 'meterIcon', 'recSize', 'muteBtn', 'flipBtn', 'reshareBtn', 'camToggleBtn', 'recordBtn', 'pauseBtn',
-      'snapshotBtn', 'prompterBtn', 'popoutBtn', 'controlBar', 'reviewBar', 'helpBtn', 'helpDialog', 'installBtn',
+      'snapshotBtn', 'prompterBtn', 'prompterFloatBtn', 'popoutBtn', 'controlBar', 'reviewBar', 'helpBtn', 'helpDialog', 'installBtn',
       'offlinePill', 'floatPanel', 'floatTime', 'floatStatus', 'floatMeterFill', 'floatPrompterSlot', 'sourceHost',
     ];
     var els = {};
@@ -418,9 +418,9 @@
         micGain: S.micGain,
         systemGain: S.systemGain,
         muted: this.muted,
-        voicePolish: S.voicePolish,
-        denoiseEnabled: S.patternDenoise,
-        denoiseStrength: S.denoiseStrength / 100,
+        voicePolish: true,
+        denoiseEnabled: !!(AVR.dsp && AVR.dsp.hasProfile()),
+        denoiseStrength: 0.75,
         noiseProfile: AVR.dsp && AVR.dsp.getProfile(),
       });
       if (this.mixer) {

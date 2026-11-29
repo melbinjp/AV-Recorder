@@ -1,16 +1,14 @@
-// Playback of a finished recording on the stage, and its actions: download,
-// share, sample noise pattern, clean noise, save a frame, export WAV, delete.
+// Playback of a finished recording on the stage, and its one-click actions:
+// download, share, clean background noise, save thumbnail, export WAV, delete.
 (function (AVR) {
   'use strict';
 
-  // handlers: deleted(id), newRecording(), loaded(), flash(),
-  //   noiseSampled(), cleaned(info, blob)
   function Review(handlers) {
     this.h = handlers;
     this.item = null;
     var ids = [
       'stage', 'playbackVideo', 'reviewInfo', 'downloadBtn', 'shareBtn',
-      'sampleClipNoiseBtn', 'cleanAudioBtn', 'frameBtn', 'wavBtn', 'deleteBtn', 'newBtn',
+      'cleanAudioBtn', 'frameBtn', 'wavBtn', 'deleteBtn', 'newBtn',
     ];
     var els = {};
     ids.forEach(function (id) { els[id] = document.getElementById(id); });
@@ -23,7 +21,6 @@
     var e = this.els;
     e.downloadBtn.addEventListener('click', function () { self.download(); });
     e.shareBtn.addEventListener('click', function () { self.share(); });
-    e.sampleClipNoiseBtn.addEventListener('click', function () { self.sampleNoiseHere(); });
     e.cleanAudioBtn.addEventListener('click', function () { self.cleanNoise(); });
     e.frameBtn.addEventListener('click', function () { self.saveFrame(); });
     e.wavBtn.addEventListener('click', function () { self.exportWav(); });
@@ -37,7 +34,6 @@
     });
   };
 
-  // info: {id, name, ext, kind|mode, durationMs, saved}
   Review.prototype.show = function (info, blob) {
     this.clear();
     this.item = {
@@ -104,29 +100,6 @@
     e.frameBtn.hidden = r.kind === 'audio';
   };
 
-  Review.prototype.sampleNoiseHere = function () {
-    var self = this;
-    var r = this.item;
-    if (!r || !AVR.dsp) return;
-    var btn = this.els.sampleClipNoiseBtn;
-    var atSec = Number(this.els.playbackVideo.currentTime) || 0;
-    btn.disabled = true;
-    btn.classList.add('busy');
-    AVR.dsp.learnFromMediaBlob(r.blob, atSec, 2.2).then(function () {
-      if (self.h.noiseSampled) self.h.noiseSampled();
-      AVR.toast(
-        'Noise pattern sampled around ' + AVR.formatDuration(atSec * 1000) + '. Click Clean noise to strip it from this recording.',
-        'success',
-        { timeout: 6000 }
-      );
-    }).catch(function (err) {
-      AVR.toast((err && err.message) || 'Could not sample noise from this recording.', 'error');
-    }).then(function () {
-      btn.disabled = false;
-      btn.classList.remove('busy');
-    });
-  };
-
   Review.prototype.cleanNoise = function () {
     var self = this;
     var r = this.item;
@@ -137,11 +110,10 @@
     var h = video.videoHeight || 0;
     btn.disabled = true;
     btn.classList.add('busy');
-    var strength = (AVR.settings && AVR.settings.denoiseStrength ? AVR.settings.denoiseStrength : 75) / 100;
     AVR.dsp.cleanMediaBlob(r.blob, {
       kind: r.kind,
       ext: r.ext,
-      strength: strength,
+      strength: 0.75,
       gain: 1,
     }).then(function (res) {
       var cleanName = / \(clean\)$/i.test(r.name) ? r.name : r.name + ' (clean)';
@@ -165,12 +137,7 @@
           saved: saved.saved,
         };
         if (self.h.cleaned) self.h.cleaned(info, res.blob);
-        AVR.toast(
-          res.usedSavedProfile
-            ? 'Noise pattern removed (original video untouched).'
-            : 'Background noise auto-detected and removed (original video untouched).',
-          'success'
-        );
+        AVR.toast('Background noise and clicks removed (voice and original video untouched).', 'success');
       });
     }).catch(function (err) {
       AVR.toast('Could not clean noise: ' + ((err && err.message) || 'unsupported format'), 'error');

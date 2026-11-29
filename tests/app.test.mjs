@@ -369,9 +369,13 @@ test('runs compositor off-thread, adjusts mic/system mixer live, samples noise a
   });
   await startPreview(page);
 
-  // 1. Compositor runs off the main thread in Chromium, and Voice Polish is ON by default.
+  // 1. Compositor runs off the main thread in Chromium, Voice Polish is ON by default,
+  // and floating button shows a clear plain-English label instead of cryptic "Pop out".
   assert.equal(await page.evaluate(() => window.AVR.app.compositor && window.AVR.app.compositor.offThread), true);
   assert.equal(await page.evaluate(() => window.AVR.settings.voicePolish), true);
+  assert.match(await page.innerText('#popoutBtn'), /Float controls/i);
+  await page.click('#prompterBtn');
+  assert.match(await page.innerText('#popoutBtn'), /Float teleprompter|Dock window/i);
 
   // 2. Sample room noise live on the audio thread (2.5s) and verify profile activates.
   await page.click('#sampleNoiseBtn');
