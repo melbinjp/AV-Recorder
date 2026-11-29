@@ -172,6 +172,15 @@
 
   Sources.prototype.getScreen = function () {
     var size = AVR.formats.presetSize(S.resolution);
+    var controller = null;
+    if (typeof window.CaptureController === 'function') {
+      try {
+        controller = new window.CaptureController();
+        if (controller.setFocusBehavior) controller.setFocusBehavior('no-focus-change');
+      } catch (e) {
+        controller = null;
+      }
+    }
     var opts = {
       video: {
         width: { max: size.long },
@@ -184,6 +193,7 @@
       systemAudio: S.systemAudio ? 'include' : 'exclude',
       monitorTypeSurfaces: 'include',
     };
+    if (controller) opts.controller = controller;
     var md = navigator.mediaDevices;
     return md.getDisplayMedia(opts).catch(function (err) {
       // Older browsers reject options they don't know. Never retry after the

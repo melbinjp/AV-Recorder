@@ -68,6 +68,13 @@
     if (this.onClose) this.onClose();
   };
 
+  FloatingControls.prototype.setTall = function (tall) {
+    if (!this.isOpen()) return;
+    try {
+      this.win.resizeTo(400, tall ? 460 : 150);
+    } catch (e) { /* browser may disallow programmatic resize */ }
+  };
+
   FloatingControls.prototype.close = function () {
     if (this.win) {
       try { this.win.close(); } catch (e) { /* already closed */ }

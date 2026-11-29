@@ -66,6 +66,27 @@ self.addEventListener('activate', function (event) {
   );
 });
 
+var offlineUntil = 0;
+
+function fetchWithTimeout(req, ms) {
+  if (self.Date.now() < offlineUntil) return Promise.reject(new Error('offline'));
+  return new Promise(function (resolve, reject) {
+    var timer = self.setTimeout(function () {
+      offlineUntil = self.Date.now() + 4000;
+      reject(new Error('timeout'));
+    }, ms);
+    fetch(req).then(function (res) {
+      self.clearTimeout(timer);
+      offlineUntil = 0;
+      resolve(res);
+    }, function (err) {
+      self.clearTimeout(timer);
+      offlineUntil = self.Date.now() + 4000;
+      reject(err);
+    });
+  });
+}
+
 self.addEventListener('fetch', function (event) {
   var req = event.request;
   if (req.method !== 'GET') return;
@@ -75,7 +96,7 @@ self.addEventListener('fetch', function (event) {
   if (req.headers.has('range')) return;
 
   event.respondWith(
-    fetch(req).then(function (res) {
+    fetchWithTimeout(req, 1500).then(function (res) {
       if (res && res.ok && res.type === 'basic') {
         var copy = res.clone();
         caches.open(VERSION).then(function (cache) { cache.put(req, copy); }).catch(function () {});

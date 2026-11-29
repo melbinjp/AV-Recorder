@@ -2,6 +2,14 @@
 
 Each release bumps the version in `js/version.js` and adds a section here. A test fails if they disagree.
 
+## 2.0.2 (2026-11-29)
+
+**Fixed**
+- Screen recordings no longer capture the Settings sidepanel, script box, library, header, mode tabs, footer, or stage teleprompter. During countdown, recording, and pause in screen modes, the recorder hides those panels on the main page. When a user shares an entire single monitor, floating controls and the teleprompter do not open onto the captured screen, and the app warns the user to share a window or tab instead.
+- When floating controls are open and you toggle the teleprompter, the script moves into the floating window and resizes that window immediately.
+- Added a Share button in preview for screen modes so you can switch from an entire screen to a window or tab in one click.
+- Service worker network fetches now time out after 1.5 seconds and fall back to the local cache immediately when offline.
+
 ## 2.0.1 (2026-09-24)
 
 **Fixed**

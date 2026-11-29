@@ -335,6 +335,34 @@ test('picks a format the browser can record, and names files to match', async ()
   await context.close();
 });
 
+test('hides sidepanel, library and stage teleprompter while screen recording', async () => {
+  const { page, errors, context } = await openApp(browser, server.url, {
+    settings: {
+      mode: 'screencam',
+      prompter: { visible: true, text: 'Private script line', speed: 3, fontSize: 32, autoStart: true },
+    },
+  });
+  await startPreview(page);
+  assert.equal(await page.isVisible('.settings-panel'), true);
+  assert.equal(await page.isVisible('#reshareBtn'), true);
+
+  await record(page, 1200);
+  // None of the studio sidepanel, library, header or stage teleprompter may
+  // stay visible on the recorder page while a screen capture is recording.
+  assert.equal(await page.isVisible('.settings-panel'), false);
+  assert.equal(await page.isVisible('#library'), false);
+  assert.equal(await page.isVisible('.app-header'), false);
+  assert.equal(await page.isVisible('#prompter'), false);
+
+  await stop(page);
+  // Restored cleanly once recording stops.
+  assert.equal(await page.isVisible('.settings-panel'), true);
+  assert.equal(await page.isVisible('#library'), true);
+  assert.equal(await page.evaluate(() => window.AVR.settings.prompter.visible), true);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 function MediaRecorderSupported(mime) {
   return typeof mime === 'string' && mime.includes('/');
 }

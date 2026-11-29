@@ -2032,6 +2032,24 @@ kbd {
   overflow: hidden;
 }
 
+/* Hide studio chrome (settings sidepanel, script editor, library, header,
+   mode tabs, footer) while a screen recording counts down or runs, so none of
+   it can appear in the recorded video if this window or display is visible. */
+body.screen-live .settings-panel,
+body.screen-live #library,
+body.screen-live .app-header,
+body.screen-live .mode-tabs,
+body.screen-live .wcua-footer,
+body.screen-live .stage .prompter {
+  display: none !important;
+}
+
+body.screen-live .studio {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 760px;
+  margin: 0 auto;
+}
+
 /* ---------------------------------------------------------------- motion */
 
 @media (prefers-reduced-motion: reduce) {

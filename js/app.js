@@ -73,6 +73,7 @@
     this.cameraCount = null;
     this.installPrompt = null;
     this.warnedNoSystemAudio = false;
+    this.warnedFullScreen = false;
     this.take = null; // {baseName, part, startedAt}: parts of one take share a name
     this.space = { checkedAt: 0, free: 0, minutesLeft: null, warned: false };
     this.els = this.collectElements();
@@ -134,7 +135,7 @@
       'envBanner', 'stage', 'previewVideo', 'canvasHost', 'audioViz', 'stagePlaceholder', 'placeholderIcon',
       'placeholderText', 'previewBtn', 'placeholderNote', 'stageBusy', 'busyText', 'countdownOverlay', 'stageFlash',
       'recBadge', 'recBadgeLabel', 'recBadgeTime', 'stageChip', 'stageHint', 'meterRow', 'meterFill', 'meterPeak',
-      'meterDb', 'meter', 'meterIcon', 'recSize', 'muteBtn', 'flipBtn', 'camToggleBtn', 'recordBtn', 'pauseBtn',
+      'meterDb', 'meter', 'meterIcon', 'recSize', 'muteBtn', 'flipBtn', 'reshareBtn', 'camToggleBtn', 'recordBtn', 'pauseBtn',
       'snapshotBtn', 'prompterBtn', 'popoutBtn', 'controlBar', 'reviewBar', 'helpBtn', 'helpDialog', 'installBtn',
       'offlinePill', 'floatPanel', 'floatTime', 'floatStatus', 'floatMeterFill', 'floatPrompterSlot', 'sourceHost',
     ];
@@ -243,6 +244,7 @@
     });
     e.pauseBtn.addEventListener('click', function () { self.togglePause(); });
     e.muteBtn.addEventListener('click', function () { self.toggleMute(); });
+    e.reshareBtn.addEventListener('click', function () { self.reshareScreen(); });
     e.camToggleBtn.addEventListener('click', function () { self.toggleCamera(); });
     e.flipBtn.addEventListener('click', function () { self.flipCamera(); });
     e.snapshotBtn.addEventListener('click', function () { self.snapshot(); });
@@ -263,19 +265,12 @@
     });
     this.floating.onOpen = function (win) {
       win.document.addEventListener('keydown', function (ev) { self.onKey(ev); });
-      if (S.prompter.visible) {
-        e.floatPrompterSlot.appendChild($('#prompter'));
-        self.prompter.rehost();
-      }
+      self.syncPrompterHost();
       self.meterView.start();
       self.render();
     };
     this.floating.onClose = function () {
-      var prompterEl = document.getElementById('prompter');
-      if (prompterEl && prompterEl.parentNode !== e.stage) {
-        e.stage.appendChild(prompterEl);
-        self.prompter.rehost();
-      }
+      self.syncPrompterHost();
       self.render();
     };
 
@@ -553,6 +548,7 @@
           if (stale()) { stopStream(s); return; }
           self.setSource('screen', s);
           self.checkSystemAudio(s);
+          self.checkFullScreenLeak();
         }, function (err) {
           err.what = 'screen';
           throw err;
@@ -639,6 +635,36 @@
       ? 'This browser records your microphone but not sound playing on the computer.'
       : 'No computer sound was shared. To include it next time, tick "Share audio" in the sharing dialog.';
     AVR.toast(msg, 'info', { timeout: 8000 });
+  };
+
+  App.prototype.screenSurface = function () {
+    var t = this.sources.track('screen', 'video');
+    var st = t && t.getSettings ? t.getSettings() : null;
+    return (st && st.displaySurface) || '';
+  };
+
+  // True when an Entire screen share runs on a single display: floating
+  // controls or a stage teleprompter would be captured into the video.
+  App.prototype.capturesFullSingleScreen = function () {
+    return MODES[S.mode].screen && this.screenSurface() === 'monitor' && !(window.screen && window.screen.isExtended);
+  };
+
+  App.prototype.checkFullScreenLeak = function () {
+    if (this.warnedFullScreen || !this.capturesFullSingleScreen()) return;
+    if (!S.prompter.visible && !S.floatingControls) return;
+    this.warnedFullScreen = true;
+    AVR.toast(
+      'Entire screen records everything on this display, so floating controls and the teleprompter stay hidden during capture. Use Share to pick a window or tab instead.',
+      'info',
+      { timeout: 10000 }
+    );
+  };
+
+  App.prototype.reshareScreen = function () {
+    if (LIVE_STATES[this.state] || this.state === 'starting') return;
+    this.warnedFullScreen = false;
+    this.releaseSource('screen');
+    this.startPreview();
   };
 
   // Re-opens one source after a device or setting change, without asking to
@@ -949,12 +975,17 @@
 
   App.prototype.maybeOpenFloating = function () {
     if (!S.floatingControls || !MODES[S.mode].screen || !AVR.FloatingControls.supported() || this.floating.isOpen()) return;
+    if (this.capturesFullSingleScreen()) return;
     this.floating.open({ tall: S.prompter.visible }).catch(function () { /* optional */ });
   };
 
   App.prototype.toggleFloating = function () {
     if (this.floating.isOpen()) {
       this.floating.close();
+      return;
+    }
+    if (this.capturesFullSingleScreen()) {
+      AVR.toast('Floating controls would appear in an Entire screen recording. Use Share to pick a window or tab instead.', 'warning', { timeout: 9000 });
       return;
     }
     this.floating.open({ tall: S.prompter.visible }).catch(function (err) {
@@ -1406,11 +1437,38 @@
 
   // ---------------------------------------------------------------- misc
 
+  App.prototype.syncPrompterHost = function () {
+    var prompterEl = this.prompter.root;
+    if (!prompterEl) return;
+    var screenLive = MODES[S.mode].screen && (this.state === 'countdown' || this.state === 'recording' || this.state === 'paused');
+    if (this.floating.isOpen() && !this.capturesFullSingleScreen()) {
+      var target = S.prompter.visible ? this.els.floatPrompterSlot : this.els.stage;
+      if (prompterEl.parentNode !== target) {
+        target.appendChild(prompterEl);
+        this.prompter.rehost();
+      }
+      this.floating.setTall(!!S.prompter.visible);
+      this.prompter.show(!!S.prompter.visible);
+      return;
+    }
+    if (prompterEl.parentNode !== this.els.stage) {
+      this.els.stage.appendChild(prompterEl);
+      this.prompter.rehost();
+    }
+    if (screenLive) {
+      // Keep S.prompter.visible unchanged, but never draw the script on the
+      // main page while a screen recording runs without floating controls.
+      this.prompter.show(false);
+    } else {
+      this.prompter.show(!!S.prompter.visible);
+    }
+  };
+
   App.prototype.setPrompterVisible = function (visible) {
     S.prompter.visible = !!visible;
     AVR.saveSettings();
     this.panel.syncPrompter();
-    this.prompter.show(!!visible);
+    this.syncPrompterHost();
     this.render();
   };
 
@@ -1453,9 +1511,13 @@
     var mode = S.mode;
     var m = MODES[mode];
     var live = st === 'recording' || st === 'paused';
+    var screenLive = m.screen && (st === 'countdown' || live);
     var hasPreview = st === 'preview' || st === 'countdown' || live;
     var hasMic = !!this.sources.get('mic');
     var bubble = !!(this.compositor && this.compositor.layout === 'bubble');
+
+    document.body.classList.toggle('screen-live', screenLive);
+    this.syncPrompterHost();
 
     // Stage
     e.stage.dataset.state = st;
@@ -1491,6 +1553,9 @@
     e.muteBtn.setAttribute('aria-pressed', String(this.muted));
     e.muteBtn.classList.toggle('danger', this.muted);
     setCtl(e.muteBtn, this.muted ? 'microphone-slash-fill' : 'microphone', this.muted ? 'Unmute' : 'Mute');
+
+    e.reshareBtn.hidden = !(m.screen && st === 'preview');
+    e.reshareBtn.disabled = live || st === 'countdown' || st === 'starting' || st === 'saving';
 
     e.camToggleBtn.hidden = mode !== 'screencam';
     e.camToggleBtn.disabled = !bubble;
