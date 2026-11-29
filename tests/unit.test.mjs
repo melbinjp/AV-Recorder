@@ -271,11 +271,12 @@ test('util: durations, sizes, dates and file names are formatted safely', async 
   assert.equal(r.escaped, '&lt;img src=x onerror=&quot;a&quot;&gt;&amp;&#39;');
 });
 
-test('dsp: learns patterned hum/fan noise and suppresses it while preserving speech tones', async () => {
+test('dsp: removes room noise, sharp clicks, and sudden blasts while keeping speaker voice unfiltered', async () => {
   const r = await page.evaluate(() => {
     const sr = 48000;
-    const total = sr * 2; // 2 seconds
+    const total = sr * 3; // 3s: [0..1s noise + click] [1..2s harmonic human voice + noise] [2..3s soft voice + sudden slam]
     const noiseOnly = new Float32Array(sr);
+    const cleanVoiceRef = new Float32Array(total);
     const mixed = new Float32Array(total);
     let seed = 12345;
     const rand = () => {
@@ -284,33 +285,83 @@ test('dsp: learns patterned hum/fan noise and suppresses it while preserving spe
     };
     for (let i = 0; i < total; i++) {
       const t = i / sr;
-      // Steady fan + mains harmonics (120 Hz, 240 Hz, 360 Hz) + broadband hiss
-      const hum = 0.08 * Math.sin(2 * Math.PI * 120 * t) +
-        0.05 * Math.sin(2 * Math.PI * 240 * t) +
-        0.03 * Math.sin(2 * Math.PI * 360 * t) +
-        0.02 * rand();
+      const hum = 0.05 * Math.sin(2 * Math.PI * 120 * t) +
+        0.03 * Math.sin(2 * Math.PI * 240 * t) +
+        0.02 * Math.sin(2 * Math.PI * 360 * t) +
+        0.015 * rand();
       if (i < sr) noiseOnly[i] = hum;
-      // Second half adds a clear 620 Hz + 1240 Hz voice-band signal
-      const voice = i >= sr ? (0.42 * Math.sin(2 * Math.PI * 620 * t) + 0.2 * Math.sin(2 * Math.PI * 1240 * t)) : 0;
+
+      let voice = 0;
+      if (i >= sr && i < sr * 2) {
+        // Realistic multi-harmonic speaker voice (F0 = 145 Hz + 10 harmonics up to 1.6 kHz + 2.9 kHz formant)
+        const f0 = 145;
+        for (let h = 1; h <= 10; h++) {
+          voice += (0.18 / Math.pow(h, 0.7)) * Math.sin(2 * Math.PI * f0 * h * t + h * 0.3);
+        }
+        voice += 0.06 * Math.sin(2 * Math.PI * 2900 * t);
+      } else if (i >= sr * 2 && i < Math.round(sr * 2.6)) {
+        // Soft trailing speech (-22 dBFS) that must NOT be gated out
+        const f0 = 140;
+        for (let h = 1; h <= 6; h++) {
+          voice += (0.045 / Math.pow(h, 0.7)) * Math.sin(2 * Math.PI * f0 * h * t);
+        }
+      }
+      cleanVoiceRef[i] = voice;
       mixed[i] = hum + voice;
     }
+
+    // Inject sharp 6-sample (0.12ms) mouse click at 0.5s and a +8 dB sudden slam at 2.8s
+    const clickAt = Math.round(sr * 0.5);
+    mixed[clickAt] += 0.55;
+    mixed[clickAt + 1] -= 0.48;
+    mixed[clickAt + 2] += 0.32;
+
+    const slamAt = Math.round(sr * 2.8);
+    for (let s = 0; s < 600; s++) mixed[slamAt + s] = 2.4 * Math.sin((2 * Math.PI * 400 * s) / sr);
+
     const rms = (arr, a, b) => {
-      let s = 0;
-      for (let i = a; i < b; i++) s += arr[i] * arr[i];
-      return Math.sqrt(s / (b - a));
+      let sum = 0;
+      for (let i = a; i < b; i++) sum += arr[i] * arr[i];
+      return Math.sqrt(sum / (b - a));
     };
+    const peak = (arr, a, b) => {
+      let mx = 0;
+      for (let i = a; i < b; i++) {
+        const v = Math.abs(arr[i]);
+        if (v > mx) mx = v;
+      }
+      return mx;
+    };
+
     const floor = window.AVR.dsp.learnSpectrum(noiseOnly, sr, false);
-    const cleaned = window.AVR.dsp.denoiseChannel(mixed, sr, floor, 0.85, 1.0);
-    const noiseBefore = rms(mixed, 4096, sr - 4096);
-    const noiseAfter = rms(cleaned, 4096, sr - 4096);
-    const voiceAfter = rms(cleaned, sr + 4096, total - 4096);
+    const cleaned = window.AVR.dsp.denoiseChannel(mixed, sr, floor, 0.75, 1.0, {
+      voicePolish: true,
+      patternDenoise: true,
+    });
+
+    const noiseBefore = rms(mixed, 4096, clickAt - 2048);
+    const noiseAfter = rms(cleaned, 4096, clickAt - 2048);
+    const clickPeakBefore = peak(mixed, clickAt - 64, clickAt + 64);
+    const clickPeakAfter = peak(cleaned, clickAt - 64, clickAt + 64);
+    const voiceRefRms = rms(cleanVoiceRef, sr + 4096, sr * 2 - 4096);
+    const voiceOutRms = rms(cleaned, sr + 4096, sr * 2 - 4096);
+    const softRefRms = rms(cleanVoiceRef, sr * 2 + 4096, Math.round(sr * 2.55));
+    const softOutRms = rms(cleaned, sr * 2 + 4096, Math.round(sr * 2.55));
+    const maxOverallPeak = peak(cleaned, 0, total);
+
     return {
       bins: floor.length,
       reductionDb: 20 * Math.log10(noiseBefore / Math.max(1e-9, noiseAfter)),
-      voiceAfter,
+      clickRatio: clickPeakAfter / clickPeakBefore,
+      voiceRetention: voiceOutRms / voiceRefRms,
+      softVoiceRetention: softOutRms / softRefRms,
+      maxOverallPeak,
     };
   });
   assert.equal(r.bins, 513);
-  assert.ok(r.reductionDb > 18, `expected >18 dB noise reduction, got ${r.reductionDb.toFixed(1)} dB`);
-  assert.ok(r.voiceAfter > 0.25, `expected clean voice signal >0.25 RMS, got ${r.voiceAfter.toFixed(3)}`);
+  assert.ok(r.reductionDb > 18, `expected >18 dB pause noise reduction, got ${r.reductionDb.toFixed(1)} dB`);
+  assert.ok(r.clickRatio < 0.35, `expected sharp click peak reduced by >65%, got ratio ${r.clickRatio.toFixed(2)}`);
+  assert.ok(r.voiceRetention > 0.92 && r.voiceRetention < 1.08, `speaker voice must stay unfiltered (~1.0), got ${r.voiceRetention.toFixed(3)}`);
+  assert.ok(r.softVoiceRetention > 0.85, `soft trailing speech must not be eaten, got ${r.softVoiceRetention.toFixed(3)}`);
+  assert.ok(r.maxOverallPeak <= 0.895, `sudden loud blast must be limited <= -1 dBFS (0.891), got ${r.maxOverallPeak.toFixed(3)}`);
 });

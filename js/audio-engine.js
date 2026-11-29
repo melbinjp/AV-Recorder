@@ -1,9 +1,5 @@
-// Web Audio plumbing: level meters, microphone + system sound mixer, and
-// real-time off-main-thread AudioWorklet noise pattern suppression.
-//
-// Nothing here is ever connected audibly to the speakers, so there is no
-// feedback loop. Meters feed a muted gain node, which keeps them processing in
-// browsers that skip nodes not connected to the output.
+// Web Audio plumbing: level meters, smooth click-free microphone + system
+// mixer, and real-time AudioWorklet voice-priority & noise-pattern processing.
 (function (AVR) {
   'use strict';
 
@@ -46,7 +42,7 @@
       return Promise.resolve(false);
     }
     if (this.workletPromise) return this.workletPromise;
-    this.workletPromise = ctx.audioWorklet.addModule('js/audio-dsp.js').then(function () {
+    this.workletPromise = ctx.audioWorklet.addModule('js/voice-studio.js').then(function () {
       self.workletReady = true;
       return true;
     }, function () {
@@ -56,8 +52,6 @@
     return this.workletPromise;
   };
 
-  // Captures ~2.4s of ambient room/fan noise from a live mic track on the audio
-  // thread (with a MediaRecorder fallback) and saves the spectral noise profile.
   AudioEngine.prototype.sampleTrackNoise = function (track, seconds) {
     var self = this;
     var dur = seconds || 2.4;
@@ -94,7 +88,6 @@
           node.port.postMessage({ type: 'learn-start', seconds: dur });
         });
       }
-      // Fallback for browsers without AudioWorklet: short MediaRecorder capture.
       return new Promise(function (resolve, reject) {
         try {
           var rec = new MediaRecorder(new MediaStream([track]));
@@ -183,14 +176,28 @@
     try { this.analyser.disconnect(); } catch (e3) { /* already gone */ }
   };
 
-  // opts: {mic, system, micGain, systemGain, denoiseEnabled, denoiseStrength, noiseProfile, muted}
+  // Smooth exponential gain ramp prevents DC step clicks when changing volume or muting.
+  function smoothGain(gainNode, ctx, target) {
+    if (!gainNode) return;
+    try {
+      var t = ctx.currentTime;
+      gainNode.gain.cancelScheduledValues(t);
+      gainNode.gain.setTargetAtTime(target, t, 0.01);
+    } catch (e) {
+      gainNode.gain.value = target;
+    }
+  }
+
+  // opts: {mic, system, micGain, systemGain, voicePolish, denoiseEnabled, denoiseStrength, noiseProfile, muted}
   function Mixer(engine, opts) {
     var self = this;
     var ctx = engine.ctx;
     this.engine = engine;
     this.dest = ctx.createMediaStreamDestination();
     this.bus = ctx.createGain();
-    this.bus.gain.value = 1;
+    // 18ms soft fade-in eliminates startup pop at the beginning of a take.
+    this.bus.gain.setValueAtTime(0, ctx.currentTime);
+    this.bus.gain.setTargetAtTime(1, ctx.currentTime, 0.008);
     this.bus.connect(this.dest);
     this.nodes = [this.bus];
     this.micSrc = null;
@@ -200,6 +207,7 @@
     this.gainValue = opts.micGain == null ? 1 : opts.micGain;
     this.sysGainValue = opts.systemGain == null ? 1 : opts.systemGain;
     this.muted = !!opts.muted;
+    this.voicePolish = opts.voicePolish !== false;
     this.denoiseEnabled = !!opts.denoiseEnabled;
     this.denoiseStrength = opts.denoiseStrength == null ? 0.75 : opts.denoiseStrength;
     this.disposed = false;
@@ -210,11 +218,12 @@
       this.micGain.gain.value = this.muted ? 0 : this.gainValue;
       this.nodes.push(this.micSrc, this.micGain);
 
+      var needsWorklet = this.voicePolish || this.denoiseEnabled;
       if (engine.workletReady && typeof window.AudioWorkletNode === 'function') {
         this._attachDenoiseNode(opts.noiseProfile);
       } else {
         this.micSrc.connect(this.micGain);
-        if (opts.denoiseEnabled) {
+        if (needsWorklet) {
           engine.ensureWorklet().then(function (ok) {
             if (ok && !self.disposed && self.micSrc && !self.denoiseNode) {
               try { self.micSrc.disconnect(self.micGain); } catch (e) { /* ignore */ }
@@ -247,7 +256,12 @@
       if (prof) {
         dn.port.postMessage({ type: 'profile', floor: prof.floor, sampleRate: prof.sampleRate });
       }
-      dn.port.postMessage({ type: 'config', enabled: this.denoiseEnabled, strength: this.denoiseStrength });
+      dn.port.postMessage({
+        type: 'config',
+        voicePolish: this.voicePolish,
+        enabled: this.denoiseEnabled,
+        strength: this.denoiseStrength,
+      });
       this.micSrc.connect(dn);
       dn.connect(this.micGain);
     } catch (e) {
@@ -258,30 +272,29 @@
 
   Mixer.prototype.setMicGain = function (g) {
     this.gainValue = g;
-    if (this.micGain && !this.muted) this.micGain.gain.value = g;
+    if (this.micGain && !this.muted) smoothGain(this.micGain, this.engine.ctx, g);
   };
 
   Mixer.prototype.setSystemGain = function (g) {
     this.sysGainValue = g;
-    if (this.sysGain) this.sysGain.gain.value = g;
+    if (this.sysGain) smoothGain(this.sysGain, this.engine.ctx, g);
   };
 
   Mixer.prototype.setMicMuted = function (muted) {
     this.muted = muted;
-    if (this.micGain) this.micGain.gain.value = muted ? 0 : this.gainValue;
+    if (this.micGain) smoothGain(this.micGain, this.engine.ctx, muted ? 0 : this.gainValue);
   };
 
-  Mixer.prototype.setDenoise = function (enabled, strength) {
+  Mixer.prototype._syncWorklet = function () {
     var self = this;
-    this.denoiseEnabled = !!enabled;
-    if (typeof strength === 'number') this.denoiseStrength = strength;
     if (this.denoiseNode) {
       this.denoiseNode.port.postMessage({
         type: 'config',
+        voicePolish: this.voicePolish,
         enabled: this.denoiseEnabled,
         strength: this.denoiseStrength,
       });
-    } else if (this.denoiseEnabled && this.micSrc && !this.disposed) {
+    } else if ((this.voicePolish || this.denoiseEnabled) && this.micSrc && !this.disposed) {
       this.engine.ensureWorklet().then(function (ok) {
         if (ok && !self.disposed && self.micSrc && !self.denoiseNode) {
           try { self.micSrc.disconnect(self.micGain); } catch (e) { /* ignore */ }
@@ -289,6 +302,17 @@
         }
       });
     }
+  };
+
+  Mixer.prototype.setVoicePolish = function (on) {
+    this.voicePolish = !!on;
+    this._syncWorklet();
+  };
+
+  Mixer.prototype.setDenoise = function (enabled, strength) {
+    this.denoiseEnabled = !!enabled;
+    if (typeof strength === 'number') this.denoiseStrength = strength;
+    this._syncWorklet();
   };
 
   Mixer.prototype.setNoiseProfile = function (profile) {

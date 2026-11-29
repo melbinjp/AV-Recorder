@@ -20,7 +20,7 @@
       'videoSource', 'audioSource', 'mirrorCamera', 'systemAudio', 'systemAudioHint', 'permissionHint',
       'resolution', 'fps', 'quality', 'aspect', 'videoFormat', 'audioFormat', 'qualityHint',
       'micGain', 'micGainValue', 'systemGain', 'systemGainValue',
-      'patternDenoise', 'denoiseStrength', 'denoiseStrengthValue', 'sampleNoiseBtn', 'clearNoiseBtn', 'noiseProfileStatus',
+      'voicePolish', 'patternDenoise', 'denoiseStrength', 'denoiseStrengthValue', 'sampleNoiseBtn', 'clearNoiseBtn', 'noiseProfileStatus',
       'noiseSuppression', 'echoCancellation', 'autoGainControl', 'prompterVisible',
       'prompterScript', 'prompterSpeed', 'prompterSpeedValue', 'prompterSize', 'prompterSizeValue',
       'prompterAutoStart', 'prompterMirror', 'prompterSettings', 'countdown', 'countdownBeep',
@@ -106,6 +106,9 @@
       if (h.systemGainChanged) h.systemGainChanged(S.systemGain);
     });
 
+    check(e.voicePolish, S, 'voicePolish', function () {
+      if (h.voicePolishChanged) h.voicePolishChanged(S.voicePolish);
+    });
     check(e.patternDenoise, S, 'patternDenoise', function () {
       self.updateNoiseProfileStatus();
       if (h.denoiseChanged) h.denoiseChanged(S.patternDenoise, S.denoiseStrength / 100);

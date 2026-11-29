@@ -63,13 +63,14 @@ It's a static site: plain HTML, CSS and JavaScript with no build step, framework
 
 | Path | What it is |
 |---|---|
-| `index.html`, `style.css` | The page and its styles |
-| `js/app.js` | The coordinator: recording states, preview and UI |
+| `index.html`, `css/*.css`, `style.css` | The page and modular stylesheets (`base`, `stage`, `panels`, overlays/footer) |
+| `js/app.js`, `js/app-pipeline.js`, `js/app-ui.js` | State machine, capture/compositor pipeline, and UI/rendering |
 | `js/sources.js` | Camera, microphone and screen capture |
 | `js/session.js` | One recording: MediaRecorder, chunked saving, timing, crash recovery |
 | `js/store.js` | On-device storage (IndexedDB) |
-| `js/compositor.js` | Screen + camera bubble and aspect-ratio cropping, drawn on a canvas |
-| `js/audio-engine.js` | Level meters and microphone/computer-sound mixing |
+| `js/compositor.js` | Off-main-thread Web Worker (`OffscreenCanvas`) video compositing |
+| `js/audio-engine.js`, `js/voice-studio.js` | Live Mic/System mixer and default-on AudioWorklet voice polish & de-clicker |
+| `js/audio-clean.js`, `js/remux-webm.js`, `js/remux-mp4.js` | Noise-pattern cleaner and lossless WebM/MP4 video stream-copy remuxers |
 | `js/formats.js` | Picks a recording format and bitrate the browser supports |
 | `js/webm-duration.js` | Writes the missing duration into WebM files |
 | `js/wav.js` | WAV export |

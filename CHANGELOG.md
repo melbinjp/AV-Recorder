@@ -2,6 +2,17 @@
 
 Each release bumps the version in `js/version.js` and adds a section here. A test fails if they disagree.
 
+## 2.2.0 (2026-11-29)
+
+**Added**
+- Default-on Voice Priority Polish (`js/voice-studio.js`): removes sub-millisecond mouse, keyboard, and mouth clicks via vocal-contour crossfading, strips `<75 Hz` plosive pops and desk thumps, tames piercing sibilance spikes, smooths gain/mute transitions with exponential ramps, and limits sudden loud blasts at `-1.0 dBFS` with a 1.3ms lookahead brickwall limiter.
+
+**Fixed**
+- Speaker voice is no longer muffled or over-filtered when pattern noise cancellation is active. Replaced aggressive 78th-percentile / 2.8x subtraction and conflicting default browser WebRTC AGC/RNNoise settings with median noise-floor estimation plus a harmonic and vocal-SNR speech-presence lock that holds 1.0 unity gain across speaker harmonics while silencing pauses.
+
+**Refactored**
+- Split oversized monolithic files into small, focused modules for easier human and lightweight-agent maintenance: `css/base.css`, `css/stage.css`, `css/panels.css`, `style.css`; `js/app.js`, `js/app-pipeline.js`, `js/app-ui.js`; and `js/voice-studio.js`, `js/remux-webm.js`, `js/remux-mp4.js`, `js/audio-clean.js`.
+
 ## 2.1.0 (2026-11-29)
 
 **Added**

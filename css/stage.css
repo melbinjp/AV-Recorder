@@ -1,0 +1,804 @@
+.stage-panel {
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+@media (min-width: 600px) {
+  .stage-panel {
+    padding: 16px;
+  }
+}
+
+/* ---------------------------------------------------------------- mode tabs */
+
+.mode-tabs {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 4px;
+  padding: 4px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.mode-tab {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 600;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.mode-tab:hover {
+  color: var(--text);
+  background: var(--surface-3);
+}
+
+.mode-tab.active {
+  background: var(--primary);
+  color: #fff;
+}
+
+.mode-tab.unsupported {
+  opacity: 0.45;
+}
+
+.mode-tab.locked:not(.active) {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+@media (max-width: 479px) {
+  .mode-tab {
+    flex-direction: column;
+    gap: 2px;
+    font-size: 0.72rem;
+    padding: 6px 2px;
+  }
+
+  .mode-tab .icon {
+    width: 1.3em;
+    height: 1.3em;
+  }
+}
+
+/* ---------------------------------------------------------------- stage */
+
+.stage {
+  --stage-ar: 1.7778;
+  position: relative;
+  width: min(100%, calc(var(--stage-max-h) * var(--stage-ar)));
+  aspect-ratio: var(--stage-ar);
+  margin: 0 auto;
+  background: #000;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  overflow: hidden;
+  isolation: isolate;
+}
+
+@supports (height: 1svh) {
+  :root {
+    --stage-max-h: 62svh;
+  }
+
+  @media (min-width: 960px) {
+    :root {
+      --stage-max-h: 68svh;
+    }
+  }
+}
+
+.stage[data-state='idle'],
+.stage[data-state='starting'] {
+  background: radial-gradient(circle at 50% 40%, #111a2e, #05080f);
+}
+
+.stage:focus {
+  outline: none;
+}
+
+/* Safari before 15 has no aspect-ratio: fall back to a fixed 16:9 box. */
+@supports not (aspect-ratio: 1 / 1) {
+  .stage {
+    width: 100%;
+    height: 0;
+    padding-top: 56.25%;
+  }
+}
+
+.stage-media {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #000;
+}
+
+.stage-canvas-host {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.stage-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  touch-action: none;
+}
+
+.stage-canvas.dragging {
+  cursor: grabbing !important;
+}
+
+.mirrored {
+  transform: scaleX(-1);
+}
+
+.stage-viz {
+  background: radial-gradient(circle at 50% 50%, #0e1628, #04070d);
+}
+
+.stage.is-audio .stage-playback {
+  background: radial-gradient(circle at 50% 45%, #13213d, #04070d);
+}
+
+.stage-placeholder {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 16px;
+  text-align: center;
+  color: var(--muted);
+}
+
+.placeholder-icon {
+  width: 52px;
+  height: 52px;
+  color: var(--accent);
+  opacity: 0.85;
+}
+
+.placeholder-text {
+  max-width: 34ch;
+  font-size: 1rem;
+  color: var(--text);
+}
+
+.placeholder-note {
+  max-width: 46ch;
+  font-size: 0.85rem;
+}
+
+.placeholder-note.error {
+  color: var(--danger-text);
+}
+
+@media (max-width: 479px) {
+  .placeholder-icon {
+    width: 40px;
+    height: 40px;
+  }
+
+  .placeholder-text {
+    font-size: 0.9rem;
+  }
+}
+
+.stage-busy {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 16px;
+  text-align: center;
+  background: rgba(3, 6, 12, 0.72);
+  color: var(--text);
+}
+
+.countdown {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: clamp(4rem, 22vmin, 11rem);
+  font-weight: 800;
+  color: #fff;
+  text-shadow: 0 8px 40px rgba(0, 0, 0, 0.6);
+  background: rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}
+
+.countdown.pop {
+  animation: pop 0.9s ease-out;
+}
+
+@keyframes pop {
+  0% {
+    transform: scale(1.4);
+    opacity: 0;
+  }
+
+  25% {
+    transform: scale(1);
+    opacity: 1;
+  }
+
+  100% {
+    transform: scale(0.92);
+    opacity: 0.85;
+  }
+}
+
+.stage-flash {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 7;
+  background: #fff;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.stage-flash.go {
+  animation: flash 0.35s ease-out;
+}
+
+@keyframes flash {
+  0% {
+    opacity: 0.7;
+  }
+
+  100% {
+    opacity: 0;
+  }
+}
+
+.rec-badge {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.62);
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  pointer-events: none;
+}
+
+.rec-badge-time {
+  font-family: var(--mono);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.rec-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--rec);
+  box-shadow: 0 0 10px var(--rec);
+  animation: blink 1.2s infinite;
+}
+
+.rec-badge.paused .rec-dot {
+  background: var(--warning);
+  box-shadow: 0 0 10px var(--warning);
+  animation: none;
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.stage-chip {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 3;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #cbd5e1;
+  font-size: 0.72rem;
+  font-family: var(--mono);
+  pointer-events: none;
+}
+
+.stage-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  z-index: 3;
+  transform: translateX(-50%);
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.6);
+  color: #e2e8f0;
+  font-size: 0.78rem;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* When the prompter is up, move stage labels out of its way. */
+.stage:has(.prompter:not([hidden])) .stage-chip {
+  display: none;
+}
+
+/* ---------------------------------------------------------------- teleprompter */
+
+/* Only while previewing or recording: never over the start button or playback. */
+.stage[data-state='idle'] .prompter,
+.stage[data-state='starting'] .prompter,
+.stage[data-state='saving'] .prompter,
+.stage[data-state='review'] .prompter {
+  display: none;
+}
+
+.prompter {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 58%;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(to bottom, rgba(0, 0, 0, 0.86), rgba(0, 0, 0, 0.72));
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.prompter-viewport {
+  position: relative;
+  flex: 1;
+  overflow: hidden;
+  cursor: ns-resize;
+  touch-action: none;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 18%, #000 78%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 18%, #000 78%, transparent 100%);
+}
+
+.prompter.mirrored .prompter-viewport {
+  transform: scaleX(-1);
+}
+
+.prompter-text {
+  padding: 22% 7% 60%;
+  color: #fff;
+  font-weight: 600;
+  line-height: 1.45;
+  text-align: center;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  will-change: transform;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.prompter-text.is-placeholder {
+  color: #94a3b8;
+  font-weight: 500;
+}
+
+.prompter-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 26%;
+  height: 0;
+  border-top: 1px dashed rgba(96, 165, 250, 0.55);
+  pointer-events: none;
+}
+
+.prompter-line::before,
+.prompter-line::after {
+  content: '';
+  position: absolute;
+  top: -7px;
+  border: 7px solid transparent;
+}
+
+.prompter-line::before {
+  left: 0;
+  border-left-color: var(--accent);
+}
+
+.prompter-line::after {
+  right: 0;
+  border-right-color: var(--accent);
+}
+
+.prompter-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 2px 4px;
+  padding: 4px 6px;
+  background: rgba(0, 0, 0, 0.5);
+}
+
+.prompter-toolbar button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  height: 34px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #e2e8f0;
+}
+
+.prompter-toolbar button:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.prompter-group,
+.prompter-speed {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: #cbd5e1;
+  font-size: 0.8rem;
+  font-family: var(--mono);
+}
+
+.prompter-group {
+  padding: 0 4px;
+  border-left: 1px solid rgba(255, 255, 255, 0.12);
+  border-right: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+/* Small stages: give the script the room, keep only the essential buttons
+   (the rest are in Settings → Teleprompter). */
+@media (max-width: 599px) {
+  .prompter {
+    height: 72%;
+  }
+
+  .prompter-toolbar {
+    flex-wrap: nowrap;
+    gap: 0;
+    padding: 2px 4px;
+  }
+
+  .prompter-toolbar button {
+    min-width: 30px;
+    height: 30px;
+  }
+
+  .prompter-group {
+    border: 0;
+    padding: 0;
+  }
+
+  .prompter-toolbar [data-prompter='mirror'],
+  .prompter-toolbar [data-prompter='edit'],
+  .prompter-toolbar [data-prompter='reset'] {
+    display: none;
+  }
+}
+
+.float-prompter-slot .prompter-toolbar [data-prompter] {
+  display: inline-flex;
+}
+
+/* ---------------------------------------------------------------- meter */
+
+.meter-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 4px;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.meter-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.meter {
+  position: relative;
+  flex: 1;
+  height: 8px;
+  min-width: 60px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.meter-fill {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  transform: scaleX(0);
+  transform-origin: left center;
+  background: var(--meter-ok);
+  border-radius: inherit;
+}
+
+.meter.hot .meter-fill {
+  background: var(--warning);
+}
+
+.meter.clip .meter-fill {
+  background: var(--rec);
+}
+
+.meter-peak {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 2px;
+  background: #fff;
+  opacity: 0.8;
+}
+
+.meter-db {
+  min-width: 5.2em;
+  font-family: var(--mono);
+  text-align: right;
+}
+
+.rec-size {
+  min-width: 5em;
+  font-family: var(--mono);
+  text-align: right;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.rec-size.low {
+  color: #fbbf24;
+}
+
+/* ---------------------------------------------------------------- controls */
+
+.control-bar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.control-primary,
+.control-secondary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.control-primary {
+  gap: 20px;
+}
+
+.control-secondary:not(:has(> :not([hidden]))) {
+  display: none;
+}
+
+/* Wider screens: one row, record button centred, extra tools on the right. */
+@media (min-width: 600px) {
+  .control-bar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .control-primary {
+    grid-column: 2;
+    gap: 12px;
+  }
+
+  .control-secondary {
+    grid-column: 3;
+    justify-content: flex-start;
+  }
+}
+
+.ctl {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 56px;
+  min-height: 52px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font-size: 0.72rem;
+  font-weight: 600;
+  transition: background-color 0.15s, color 0.15s, opacity 0.15s;
+}
+
+.ctl .icon {
+  width: 22px;
+  height: 22px;
+}
+
+.ctl:hover:not(:disabled) {
+  background: var(--surface-3);
+}
+
+.ctl:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+.ctl.active {
+  color: var(--accent);
+}
+
+.ctl.danger {
+  color: var(--danger-text);
+}
+
+.ctl-label {
+  color: var(--muted);
+  line-height: 1.1;
+}
+
+.ctl.active .ctl-label,
+.ctl.danger .ctl-label {
+  color: inherit;
+}
+
+@media (max-width: 479px) {
+  .ctl {
+    min-width: 44px;
+    padding: 4px 2px;
+    font-size: 0.66rem;
+  }
+}
+
+.record-btn {
+  position: relative;
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  border: 4px solid rgba(255, 255, 255, 0.92);
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.15s, border-color 0.2s, opacity 0.15s;
+}
+
+.record-btn:hover:not(:disabled) {
+  transform: scale(1.04);
+}
+
+.record-btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.record-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.record-btn-inner {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--rec);
+  box-shadow: 0 0 22px rgba(239, 68, 68, 0.45);
+  transition: width 0.2s, height 0.2s, border-radius 0.2s;
+}
+
+.record-btn.recording .record-btn-inner {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+}
+
+.record-btn.counting {
+  animation: ring 1s ease-in-out infinite;
+}
+
+@keyframes ring {
+  50% {
+    border-color: rgba(239, 68, 68, 0.9);
+  }
+}
+
+@media (max-width: 479px) {
+  .record-btn {
+    width: 68px;
+    height: 68px;
+  }
+
+  .record-btn-inner {
+    width: 50px;
+    height: 50px;
+  }
+}
+
+/* ---------------------------------------------------------------- review */
+
+.review-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.review-info {
+  color: var(--muted);
+  font-size: 0.9rem;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.review-info strong {
+  color: var(--text);
+}
+
+.review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+@media (max-width: 479px) {
+  .review-actions .btn {
+    flex: 1 1 calc(50% - 8px);
+  }
+}

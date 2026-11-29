@@ -18,16 +18,16 @@ import path from 'node:path';
 
 const ICONS = [
   // regular weight
-  'video-camera', 'monitor', 'monitor-play', 'microphone', 'microphone-slash',
-  'microphone-stage', 'camera', 'camera-rotate', 'camera-slash', 'download-simple',
-  'share-network', 'trash', 'pencil-simple', 'image', 'x', 'gear', 'sliders',
+  'video-camera', 'monitor', 'microphone', 'microphone-slash',
+  'camera', 'camera-rotate', 'camera-slash', 'download-simple',
+  'share-network', 'trash', 'pencil-simple', 'image', 'x', 'sliders',
   'question', 'keyboard', 'film-strip', 'waveform', 'scroll', 'text-aa',
-  'picture-in-picture', 'arrow-counter-clockwise', 'hard-drives', 'info', 'warning',
-  'check-circle', 'warning-circle', 'arrow-square-out', 'shield-check', 'file-audio',
-  'device-mobile', 'timer', 'screencast', 'user-focus', 'play', 'pause', 'minus',
-  'plus', 'flip-horizontal', 'eye', 'eye-slash', 'speaker-high', 'caret-down',
-  'wifi-slash', 'lock-simple', 'arrows-clockwise', 'stop', 'record', 'clock',
-  'folder-simple', 'magnifying-glass-plus', 'copy',
+  'picture-in-picture', 'arrow-counter-clockwise', 'info', 'warning',
+  'check-circle', 'warning-circle', 'shield-check', 'file-audio',
+  'timer', 'user-focus', 'play', 'pause', 'minus',
+  'plus', 'flip-horizontal', 'eye', 'speaker-high',
+  'wifi-slash', 'stop', 'record', 'clock',
+  'folder-simple', 'copy',
   // fill weight
   'record-fill', 'pause-fill', 'play-fill', 'stop-fill', 'check-circle-fill',
   'warning-circle-fill', 'warning-fill', 'info-fill', 'microphone-slash-fill',

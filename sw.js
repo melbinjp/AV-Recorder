@@ -14,6 +14,9 @@ var VERSION = 'avr-' + (self.AVR_VERSION || 'dev');
 var SHELL = [
   './',
   'index.html',
+  'css/base.css',
+  'css/stage.css',
+  'css/panels.css',
   'style.css',
   'manifest.webmanifest',
   'icons/icon.svg',
@@ -30,7 +33,10 @@ var SHELL = [
   'js/formats.js',
   'js/webm-duration.js',
   'js/wav.js',
-  'js/audio-dsp.js',
+  'js/voice-studio.js',
+  'js/remux-webm.js',
+  'js/remux-mp4.js',
+  'js/audio-clean.js',
   'js/audio-engine.js',
   'js/compositor.js',
   'js/session.js',
@@ -42,6 +48,8 @@ var SHELL = [
   'js/review.js',
   'js/library.js',
   'js/app.js',
+  'js/app-pipeline.js',
+  'js/app-ui.js',
 ];
 
 self.addEventListener('install', function (event) {

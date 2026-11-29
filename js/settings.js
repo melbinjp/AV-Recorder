@@ -6,6 +6,7 @@
   var KEY = 'avr.settings.v1';
 
   var DEFAULTS = {
+    dspVersion: 2,
     mode: 'camera', // camera | screen | screencam | audio
     videoDeviceId: '',
     audioDeviceId: '', // '' = system default, 'none' = no microphone
@@ -20,11 +21,14 @@
     systemAudio: true,
     micGain: 1,
     systemGain: 1,
+    voicePolish: true, // Default ON: de-click, plosive guard, limiter, voice-first clarity
     patternDenoise: false,
     denoiseStrength: 75, // 0..100%
-    noiseSuppression: true,
+    // Browser WebRTC noiseSuppression and autoGainControl are off by default so
+    // they do not chop soft speech tails or pump room noise during sampling.
+    noiseSuppression: false,
     echoCancellation: true,
-    autoGainControl: true,
+    autoGainControl: false,
     countdown: 3,
     countdownBeep: true,
     floatingControls: true,
@@ -58,6 +62,13 @@
         out[key] = val;
       }
     });
+    // Upgrade pre-2.2.0 saved settings so WebRTC AGC/RNNoise stops fighting voicePolish.
+    if (saved.dspVersion !== 2) {
+      out.dspVersion = 2;
+      out.voicePolish = true;
+      out.noiseSuppression = false;
+      out.autoGainControl = false;
+    }
     return out;
   }
 

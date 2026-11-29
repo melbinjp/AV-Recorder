@@ -369,8 +369,9 @@ test('runs compositor off-thread, adjusts mic/system mixer live, samples noise a
   });
   await startPreview(page);
 
-  // 1. Compositor runs off the main thread in Chromium.
+  // 1. Compositor runs off the main thread in Chromium, and Voice Polish is ON by default.
   assert.equal(await page.evaluate(() => window.AVR.app.compositor && window.AVR.app.compositor.offThread), true);
+  assert.equal(await page.evaluate(() => window.AVR.settings.voicePolish), true);
 
   // 2. Sample room noise live on the audio thread (2.5s) and verify profile activates.
   await page.click('#sampleNoiseBtn');

@@ -14,7 +14,7 @@ AV Recorder is a static web app that records camera, screen and audio entirely i
 
 | File | Responsibility |
 |---|---|
-| `index.html`, `style.css` | Markup and styles. The shared WeCanUseAI footer block is identical across tools: don't edit it here alone. |
+| `index.html`, `css/base.css`, `css/stage.css`, `css/panels.css`, `style.css` | Markup and modular styles. The shared WeCanUseAI footer block at the end of `style.css` is identical across tools: don't edit it here alone. |
 | `js/version.js` | The version. The page shows it, and the service worker names its cache after it. |
 | `js/diagnostics.js` | On-device event log (ring buffer) and the Help → Diagnostics report. Loads first to catch every error. |
 | `js/util.js` | Platform detection, formatting, downloads, sharing, toasts, error messages. |
@@ -23,13 +23,15 @@ AV Recorder is a static web app that records camera, screen and audio entirely i
 | `js/formats.js` | Chooses a MIME type and bitrate the browser can actually record. |
 | `js/webm-duration.js` | EBML patcher that writes the missing Duration into WebM headers. |
 | `js/wav.js` | Decodes any recording's audio and writes 16-bit WAV. |
-| `js/audio-engine.js` | Web Audio: level meters, and mixing the microphone with computer sound. |
-| `js/compositor.js` | Canvas compositing (camera bubble, aspect crop), clocked by a Web Worker. |
+| `js/voice-studio.js` | Default-on AudioWorklet + Worker voice polish: de-clicker, 75 Hz HPF, harmonic voice-preserving noise suppressor, and -1 dBFS lookahead limiter. |
+| `js/remux-webm.js`, `js/remux-mp4.js`, `js/audio-clean.js` | Lossless WebM and MP4/fMP4 video stream-copy remuxers and background Worker noise cleaner. |
+| `js/audio-engine.js` | Web Audio: level meters, smooth Mic + System mixer, and AudioWorklet host. |
+| `js/compositor.js` | Off-main-thread Web Worker (`OffscreenCanvas` + `MediaStreamTrackGenerator`) video compositor with fallback canvas ring cache. |
 | `js/session.js` | One recording: MediaRecorder, chunked storage, timing, finalizing, crash recovery. |
 | `js/sources.js` | Getting, holding and releasing camera, microphone and screen. No UI. |
 | `js/teleprompter.js`, `js/pip.js` | Teleprompter, and floating controls (Document Picture-in-Picture). |
 | `js/meter-view.js`, `js/settings-panel.js`, `js/review.js`, `js/library.js` | UI components. |
-| `js/app.js` | The coordinator: state machine, preview pipeline, recording flow, rendering. |
+| `js/app.js`, `js/app-pipeline.js`, `js/app-ui.js` | Coordinator split into core state/recording flow, source/compositor pipeline, and UI/rendering. |
 | `js/icons.js` | Generated icon sprite (`node tools/build-icons.mjs`). |
 | `sw.js`, `manifest.webmanifest`, `icons/` | Offline support and installability. |
 | `.nojekyll` | Tells GitHub Pages to publish the files exactly as they are. The site has no build step, and Jekyll has broken a deploy before. Keep it. |
