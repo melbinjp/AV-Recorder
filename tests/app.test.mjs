@@ -363,26 +363,20 @@ test('hides sidepanel, library and stage teleprompter while screen recording', a
   await context.close();
 });
 
-test('runs compositor off-thread, adjusts mic/system mixer live, samples noise and cleans saved video losslessly', async () => {
+test('mixes mic and computer sound with live volume, labels controls plainly, and cleans saved video losslessly', async () => {
   const { page, errors, context } = await openApp(browser, server.url, {
     settings: { mode: 'screencam', countdown: 0 },
   });
   await startPreview(page);
 
-  // 1. Compositor runs off the main thread in Chromium, Voice Polish is ON by default,
-  // and floating button shows a clear plain-English label instead of cryptic "Pop out".
-  assert.equal(await page.evaluate(() => window.AVR.app.compositor && window.AVR.app.compositor.offThread), true);
-  assert.equal(await page.evaluate(() => window.AVR.settings.voicePolish), true);
+  // 1. The floating button says what it does instead of a cryptic "Pop out".
+  assert.ok(await page.evaluate(() => !!window.AVR.app.compositor));
   assert.match(await page.innerText('#popoutBtn'), /Float controls/i);
   await page.click('#prompterBtn');
   assert.match(await page.innerText('#popoutBtn'), /Float teleprompter|Dock window/i);
 
-  // 2. Sample room noise live on the audio thread (2.5s) and verify profile activates.
-  await page.click('#sampleNoiseBtn');
-  await page.waitForFunction(() => window.AVR.dsp.hasProfile() && !window.AVR.app.samplingNoise, null, { timeout: 10000 });
-  assert.equal(await page.evaluate(() => window.AVR.settings.patternDenoise), true);
-
-  // 3. Record and adjust both Microphone volume and System volume live mid-recording.
+  // 2. Record and change both volumes mid-recording. The mixer holds gain nodes
+  // only: nothing on the audio thread that can stall the recorder.
   await record(page, 1600);
   const mixerState = await page.evaluate(() => {
     const micEl = document.getElementById('micGain');
@@ -397,20 +391,21 @@ test('runs compositor off-thread, adjusts mic/system mixer live, samples noise a
       sysDisabled: sysEl.disabled,
       micGain: m && m.gainValue,
       sysGain: m && m.sysGainValue,
-      hasDenoise: !!(m && m.denoiseNode),
+      processing: !!m && Object.keys(m).some((k) => /worklet|denoise/i.test(k)),
     };
   });
   assert.equal(mixerState.micDisabled, false);
   assert.equal(mixerState.sysDisabled, false);
   assert.equal(mixerState.micGain, 1.45);
   assert.equal(mixerState.sysGain, 0.65);
-  assert.equal(mixerState.hasDenoise, true);
+  assert.equal(mixerState.processing, false);
 
   await stop(page);
   const orig = await reviewInfo(page);
   assert.ok(orig.width > 0 && orig.height > 0);
+  assert.ok((await audioLevelDb(page)) > -45, 'mixed recording must have audible sound');
 
-  // 4. Clean noise on the finished video without re-encoding video frames.
+  // 3. Clean noise on the finished video without re-encoding video frames.
   await page.click('#cleanAudioBtn');
   await page.waitForFunction(() => {
     const r = window.AVR.app.review.item;
@@ -422,11 +417,66 @@ test('runs compositor off-thread, adjusts mic/system mixer live, samples noise a
   assert.equal(cleaned.width, orig.width);
   assert.equal(cleaned.height, orig.height);
   assert.ok(Number.isFinite(cleaned.elementDuration) && cleaned.elementDuration > 0.8);
+  assert.ok((await audioLevelDb(page)) > -50, 'cleaned recording must keep audible sound');
   assert.equal(await page.locator('#libraryList .rec-card').count(), 2);
 
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('a camera take records the raw microphone, keeps its sound, and plays back without frozen gaps', async () => {
+  const { page, errors, context } = await openApp(browser, server.url);
+  await startPreview(page);
+  await record(page, 3000);
+  const raw = await page.evaluate(() => {
+    const a = window.AVR.app.session.stream.getAudioTracks()[0];
+    return { mixer: !!window.AVR.app.mixer, isMicTrack: a === window.AVR.app.sources.track('mic') };
+  });
+  // The plainest stream: no Web Audio graph between the microphone and the recorder.
+  assert.deepEqual(raw, { mixer: false, isMicTrack: true });
+  await stop(page);
+  await reviewInfo(page);
+  assert.ok((await audioLevelDb(page)) > -45, 'camera recording must have audible sound');
+  const play = await playbackGaps(page);
+  assert.ok(play.frames > 20, `too few frames played: ${JSON.stringify(play)}`);
+  assert.ok(play.maxGapMs < 400, `saved video freezes for ${play.maxGapMs}ms: ${JSON.stringify(play)}`);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+// RMS level of the recording under review, in dBFS.
+function audioLevelDb(page) {
+  return page.evaluate(async () => {
+    const buf = await window.AVR.app.review.item.blob.arrayBuffer();
+    const ab = await new OfflineAudioContext(1, 1, 48000).decodeAudioData(buf);
+    const d = ab.getChannelData(0);
+    let s = 0;
+    for (let i = 0; i < d.length; i++) s += d[i] * d[i];
+    return 10 * Math.log10(s / d.length + 1e-12);
+  });
+}
+
+// Plays the recording under review and reports the longest jump between
+// presented frames, which is what a viewer sees as a freeze.
+function playbackGaps(page) {
+  return page.evaluate(async () => {
+    const v = document.getElementById('playbackVideo');
+    v.muted = true;
+    v.currentTime = 0;
+    const times = [];
+    await new Promise((resolve) => {
+      const cb = (now, md) => { times.push(md.mediaTime); if (!v.ended) v.requestVideoFrameCallback(cb); };
+      v.requestVideoFrameCallback(cb);
+      v.play();
+      v.addEventListener('ended', resolve, { once: true });
+      setTimeout(resolve, 6000);
+    });
+    v.pause();
+    let maxGap = 0;
+    for (let i = 1; i < times.length; i++) maxGap = Math.max(maxGap, times[i] - times[i - 1]);
+    return { frames: times.length, maxGapMs: Math.round(maxGap * 1000) };
+  });
+}
 
 function MediaRecorderSupported(mime) {
   return typeof mime === 'string' && mime.includes('/');

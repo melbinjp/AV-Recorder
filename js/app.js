@@ -60,7 +60,6 @@
     this.installPrompt = null;
     this.warnedNoSystemAudio = false;
     this.warnedFullScreen = false;
-    this.samplingNoise = false;
     this.take = null; // {baseName, part, startedAt}: parts of one take share a name
     this.space = { checkedAt: 0, free: 0, minutesLeft: null, warned: false };
     this.els = this.collectElements();
@@ -98,7 +97,6 @@
       newRecording: function () { self.newRecording(); },
       loaded: function () { self.updateStageAspect(); },
       flash: function () { self.flash(); },
-      noiseSampled: function () { self.panel.updateNoiseProfileStatus(); },
       cleaned: function (info, blob) {
         self.library.refresh();
         self.showReview(info, blob);
@@ -139,15 +137,6 @@
       },
       micGainChanged: function (gain) { if (self.mixer) self.mixer.setMicGain(gain); },
       systemGainChanged: function (gain) { if (self.mixer) self.mixer.setSystemGain(gain); },
-      voicePolishChanged: function (on) { if (self.mixer) self.mixer.setVoicePolish(on); },
-      denoiseChanged: function (enabled, strength) {
-        if (enabled && AVR.dsp && !AVR.dsp.hasProfile()) {
-          AVR.toast('Click "Sample noise (2.5s)" while quiet so the recorder learns your fan or hum pattern.', 'info', { timeout: 6000 });
-        }
-        if (self.mixer) self.mixer.setDenoise(enabled, strength);
-      },
-      sampleNoiseRequested: function () { self.sampleLiveNoise(); },
-      clearNoiseRequested: function () { self.clearNoiseProfile(); },
       bubbleChanged: function () { if (self.compositor) self.compositor.draw(); },
       prompterVisibilityChanged: function (visible) { self.setPrompterVisible(visible); },
       outputSize: function () { return self.outputSize(); },
@@ -407,10 +396,14 @@
     var mic = src.track('mic');
     var sys = src.track('screen', 'audio');
     var audio = null;
-    // Always wire the Web Audio mixer when mic or system sound is present so
-    // mic volume, system volume, and pattern noise cancellation work live
-    // mid-recording without restarting the stream.
-    if (mic || sys) {
+    // Record the plainest audio possible. A raw microphone track goes straight
+    // to the recorder. The Web Audio mixer is used only to combine computer
+    // sound with the microphone, or to change a volume. It has no extra
+    // processing in it: live processing on the audio thread caused frozen
+    // video gaps in 2.1.0-2.2.1. Noise cleaning runs after recording instead.
+    var needsMix = (mic && sys) || (mic && Math.abs(S.micGain - 1) > 0.01) || (sys && Math.abs(S.systemGain - 1) > 0.01);
+    var ctx = needsMix ? this.engine.resume() : null;
+    if (needsMix && ctx && ctx.state === 'running') {
       this.disposeMixer();
       this.mixer = this.engine.mixer({
         mic: mic,
@@ -418,17 +411,14 @@
         micGain: S.micGain,
         systemGain: S.systemGain,
         muted: this.muted,
-        voicePolish: true,
-        denoiseEnabled: !!(AVR.dsp && AVR.dsp.hasProfile()),
-        denoiseStrength: 0.75,
-        noiseProfile: AVR.dsp && AVR.dsp.getProfile(),
       });
       if (this.mixer) {
         audio = this.mixer.track;
         this.meterView.attach(this.engine.meter(this.mixer.bus));
-      } else if (sys && mic) {
-        AVR.toast('Could not mix computer sound with your microphone; recording the microphone only.', 'warning');
       }
+    }
+    if (needsMix && !audio && mic && sys) {
+      AVR.toast('Could not mix computer sound with your microphone; recording the microphone only.', 'warning');
     }
     if (!audio) audio = mic || sys;
     if (audio) tracks.push(audio);

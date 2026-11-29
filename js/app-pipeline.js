@@ -364,16 +364,11 @@
       var st = camTrack && camTrack.getSettings ? camTrack.getSettings() : {};
       var actual = st.width && st.height ? st.width / st.height : 0;
       if (target && (!actual || Math.abs(actual - target) / target > 0.02)) {
-        if (AVR.Compositor.canRunOffThread() && st.width && st.height) {
-          var fastCrop = AVR.Compositor.cropSize(st.width, st.height, target, size.long);
-          this.makeCompositor({ width: fastCrop.width, height: fastCrop.height, layout: 'fill', mainTrack: camTrack });
-        } else {
-          var camVideo = this.sourceVideo('cam');
-          waitFor = AVR.waitForVideo(camVideo).then(function () {
-            var crop = AVR.Compositor.cropSize(camVideo.videoWidth || 1280, camVideo.videoHeight || 720, target, size.long);
-            self.makeCompositor({ width: crop.width, height: crop.height, layout: 'fill', main: camVideo, mainTrack: camTrack });
-          });
-        }
+        var camVideo = this.sourceVideo('cam');
+        waitFor = AVR.waitForVideo(camVideo).then(function () {
+          var crop = AVR.Compositor.cropSize(camVideo.videoWidth || 1280, camVideo.videoHeight || 720, target, size.long);
+          self.makeCompositor({ width: crop.width, height: crop.height, layout: 'fill', main: camVideo });
+        });
       } else {
         e.previewVideo.srcObject = src.get('cam');
         e.previewVideo.hidden = false;
@@ -381,34 +376,12 @@
         waitFor = AVR.waitForVideo(e.previewVideo);
       }
     } else if (mode === 'screencam' && src.get('screen') && src.get('cam')) {
-      var scrTrack = src.track('screen', 'video');
-      var cmTrack = src.track('cam', 'video');
-      var scrSt = scrTrack && scrTrack.getSettings ? scrTrack.getSettings() : {};
-      if (AVR.Compositor.canRunOffThread() && scrSt.width && scrSt.height) {
-        var fastFit = AVR.Compositor.fitSize(scrSt.width, scrSt.height, size.long);
-        this.makeCompositor({
-          width: fastFit.width,
-          height: fastFit.height,
-          layout: 'bubble',
-          mainTrack: scrTrack,
-          camTrack: cmTrack,
-        });
-      } else {
-        var screenVideo = this.sourceVideo('screen');
-        var camVid = this.sourceVideo('cam');
-        waitFor = Promise.all([AVR.waitForVideo(screenVideo), AVR.waitForVideo(camVid, 3000)]).then(function () {
-          var fit = AVR.Compositor.fitSize(screenVideo.videoWidth || 1920, screenVideo.videoHeight || 1080, size.long);
-          self.makeCompositor({
-            width: fit.width,
-            height: fit.height,
-            layout: 'bubble',
-            main: screenVideo,
-            camera: camVid,
-            mainTrack: scrTrack,
-            camTrack: cmTrack,
-          });
-        });
-      }
+      var screenVideo = this.sourceVideo('screen');
+      var camVid = this.sourceVideo('cam');
+      waitFor = Promise.all([AVR.waitForVideo(screenVideo), AVR.waitForVideo(camVid, 3000)]).then(function () {
+        var fit = AVR.Compositor.fitSize(screenVideo.videoWidth || 1920, screenVideo.videoHeight || 1080, size.long);
+        self.makeCompositor({ width: fit.width, height: fit.height, layout: 'bubble', main: screenVideo, camera: camVid });
+      });
     } else if (MODES[mode].screen && src.get('screen')) {
       e.previewVideo.srcObject = new MediaStream(src.get('screen').getVideoTracks());
       e.previewVideo.hidden = false;
@@ -439,8 +412,6 @@
       layout: opts.layout,
       main: opts.main,
       camera: opts.camera,
-      mainTrack: opts.mainTrack,
-      camTrack: opts.camTrack,
       bubble: S.bubble,
       mirror: S.mirror,
     });
@@ -503,57 +474,5 @@
     } else {
       chip.hidden = true;
     }
-  };
-
-  // ---------------------------------------------------------------- noise
-
-  App.prototype.sampleLiveNoise = function () {
-    var self = this;
-    if (this.samplingNoise || LIVE_STATES[this.state]) return;
-    if (!this.sources.wantsMic()) {
-      AVR.toast('Select a microphone in Sources first.', 'warning');
-      return;
-    }
-    this.engine.resume();
-    var existingMic = this.sources.track('mic');
-    var tempStream = null;
-    var ready = existingMic
-      ? Promise.resolve(existingMic)
-      : this.sources.getMic().then(function (s) {
-          tempStream = s;
-          return AVR.Sources.firstTrack(s, 'audio');
-        });
-
-    this.samplingNoise = true;
-    this.panel.updateNoiseProfileStatus(true);
-    ready.then(function (track) {
-      return self.engine.sampleTrackNoise(track, 2.4);
-    }).then(function (prof) {
-      S.patternDenoise = true;
-      AVR.saveSettings();
-      if (self.mixer) {
-        self.mixer.setNoiseProfile(prof);
-        self.mixer.setDenoise(true, S.denoiseStrength / 100);
-      }
-      AVR.toast('Room noise pattern captured and active.', 'success');
-    }).catch(function (err) {
-      AVR.toast((err && err.message) || 'Could not sample room noise.', 'error');
-    }).then(function () {
-      if (tempStream) stopStream(tempStream);
-      self.samplingNoise = false;
-      self.panel.updateNoiseProfileStatus(false);
-    });
-  };
-
-  App.prototype.clearNoiseProfile = function () {
-    if (AVR.dsp) AVR.dsp.clearProfile();
-    S.patternDenoise = false;
-    AVR.saveSettings();
-    if (this.mixer) {
-      this.mixer.setNoiseProfile(null);
-      this.mixer.setDenoise(false, S.denoiseStrength / 100);
-    }
-    this.panel.updateNoiseProfileStatus(false);
-    AVR.toast('Saved noise pattern cleared.', 'info');
   };
 })(window.AVR = window.AVR || {});

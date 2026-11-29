@@ -14,7 +14,6 @@
       'videoSource', 'audioSource', 'mirrorCamera', 'systemAudio', 'systemAudioHint', 'permissionHint',
       'resolution', 'fps', 'quality', 'aspect', 'videoFormat', 'audioFormat', 'qualityHint',
       'micGain', 'micGainValue', 'systemGain', 'systemGainValue',
-      'sampleNoiseBtn', 'clearNoiseBtn', 'noiseProfileStatus',
       'prompterVisible', 'prompterScript', 'prompterSpeed', 'prompterSpeedValue',
       'prompterSize', 'prompterSizeValue', 'prompterAutoStart', 'prompterMirror', 'prompterSettings',
       'countdown', 'countdownBeep',
@@ -26,7 +25,6 @@
     this.populateFormats();
     this.updateSystemAudioHint();
     this.updateQualityHint();
-    this.updateNoiseProfileStatus();
   }
 
   SettingsPanel.prototype.bind = function () {
@@ -94,13 +92,6 @@
       if (h.systemGainChanged) h.systemGainChanged(S.systemGain);
     });
 
-    e.sampleNoiseBtn.addEventListener('click', function () {
-      if (h.sampleNoiseRequested) h.sampleNoiseRequested();
-    });
-    e.clearNoiseBtn.addEventListener('click', function () {
-      if (h.clearNoiseRequested) h.clearNoiseRequested();
-    });
-
     var p = S.prompter;
     var prompter = this.prompter;
     e.prompterScript.value = p.text;
@@ -143,21 +134,6 @@
         h.bubbleChanged();
       });
     });
-  };
-
-  SettingsPanel.prototype.updateNoiseProfileStatus = function (sampling) {
-    var e = this.els;
-    var has = AVR.dsp && AVR.dsp.hasProfile();
-    e.clearNoiseBtn.hidden = !has || !!sampling;
-    e.sampleNoiseBtn.disabled = !!sampling;
-    e.sampleNoiseBtn.classList.toggle('busy', !!sampling);
-    if (sampling) {
-      e.noiseProfileStatus.textContent = 'Listening to room hum for 2.5s… (even if you speak, voice frames are ignored).';
-      return;
-    }
-    e.noiseProfileStatus.textContent = has
-      ? 'Room hum calibrated. Clicks, pops, and steady background hum are removed automatically.'
-      : 'Clicks, mic pops, and sudden spikes are removed automatically. In a loud fan/AC room, click above once.';
   };
 
   SettingsPanel.prototype.syncPrompter = function () {
@@ -260,7 +236,6 @@
     });
     e.micGain.disabled = !!micGainLocked;
     e.systemGain.disabled = !!sysGainLocked;
-    e.sampleNoiseBtn.disabled = locked;
   };
 
   SettingsPanel.prototype.openPrompterEditor = function () {

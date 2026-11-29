@@ -191,7 +191,7 @@
     var self = this;
     if (!AVR.dsp) return Promise.resolve();
     if (btn) { btn.disabled = true; btn.classList.add('busy'); }
-    var strength = (AVR.settings && AVR.settings.denoiseStrength ? AVR.settings.denoiseStrength : 75) / 100;
+    var strength = 0.75;
     return this.loadBlob(rec).then(function (blob) {
       return AVR.dsp.cleanMediaBlob(blob, { kind: rec.kind, ext: rec.ext, strength: strength, gain: 1 });
     }).then(function (res) {
@@ -229,7 +229,7 @@
     var extMatch = String(file.name || '').match(/\.([a-z0-9]+)$/i);
     var inExt = extMatch ? extMatch[1].toLowerCase() : 'mp4';
     var isAudio = /^audio\//i.test(file.type || '') || /^(mp3|wav|m4a|ogg|flac)$/i.test(inExt);
-    var strength = (AVR.settings && AVR.settings.denoiseStrength ? AVR.settings.denoiseStrength : 75) / 100;
+    var strength = 0.75;
 
     return AVR.dsp.cleanMediaBlob(file, {
       kind: isAudio ? 'audio' : 'video',

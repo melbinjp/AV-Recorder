@@ -92,10 +92,9 @@
     var self = this;
     document.addEventListener('keydown', function (ev) { self.onKey(ev); });
 
-    // First interaction unlocks audio and pre-loads the AudioWorklet module.
+    // First interaction unlocks audio (autoplay policies).
     var unlock = function () {
       self.engine.resume();
-      self.engine.ensureWorklet();
       document.removeEventListener('pointerdown', unlock, true);
       document.removeEventListener('keydown', unlock, true);
     };

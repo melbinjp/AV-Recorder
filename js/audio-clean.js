@@ -1,49 +1,25 @@
-// Noise profile storage, background Worker audio cleaner, and lossless video
-// remux coordinator (delegating container bytes to remux-webm.js & remux-mp4.js).
+// Cleans a finished recording: a background Worker removes clicks and steady
+// background noise from the audio, then remux-webm.js / remux-mp4.js put the
+// cleaned audio back next to the original video packets (no video re-encode).
+//
+// The noise floor is always learned from the clip's own quietest moments.
+// Saved profiles from 2.1.0-2.2.1 are deleted on load: some were learned while
+// someone was talking, which made the cleaner remove voice.
 (function (AVR) {
   'use strict';
 
-  var PROFILE_KEY = 'avr.noiseProfile.v2';
   var kernel = AVR.voiceKernel;
 
-  function loadSavedProfile() {
-    try {
-      var raw = window.localStorage.getItem(PROFILE_KEY);
-      var p = raw ? JSON.parse(raw) : null;
-      if (!p || !Array.isArray(p.floor) || p.floor.length !== kernel.BINS) return null;
-      return { floor: new Float32Array(p.floor), sampleRate: Number(p.sampleRate) || 48000, updatedAt: Number(p.updatedAt) || 0 };
-    } catch (e) { return null; }
-  }
-
-  var activeProfile = loadSavedProfile();
-
-  function saveProfile(floor, sampleRate) {
-    if (!floor || floor.length !== kernel.BINS) return null;
-    var arr = new Array(kernel.BINS);
-    for (var i = 0; i < kernel.BINS; i++) arr[i] = Math.round(floor[i] * 1e6) / 1e6;
-    activeProfile = { floor: new Float32Array(floor), sampleRate: Number(sampleRate) || 48000, updatedAt: Date.now() };
-    try {
-      window.localStorage.setItem(PROFILE_KEY, JSON.stringify({
-        floor: arr,
-        sampleRate: activeProfile.sampleRate,
-        updatedAt: activeProfile.updatedAt,
-      }));
-    } catch (e) { /* storage unavailable */ }
-    return activeProfile;
-  }
-
-  function clearProfile() {
-    activeProfile = null;
-    try { window.localStorage.removeItem(PROFILE_KEY); } catch (e) { /* ignore */ }
-  }
+  try {
+    window.localStorage.removeItem('avr.noiseProfile.v1');
+    window.localStorage.removeItem('avr.noiseProfile.v2');
+  } catch (e) { /* storage unavailable */ }
 
   var WORKER_CODE =
     'var K=(' + AVR.makeVoiceKernel.toString() + ')();' +
     'onmessage=function(e){var d=e.data||{};' +
-    'if(d.type==="learn"){var f=K.learnSpectrum(new Float32Array(d.samples),d.sampleRate,!!d.autoQuiet);postMessage({floor:f?f.buffer:null},f?[f.buffer]:[]);return;}' +
     'var sr=d.sampleRate||48000,chs=d.channels||[];' +
-    'var fl=d.floor?K.resampleFloor(new Float32Array(d.floor),d.floorRate||sr,sr):null;' +
-    'if(!fl&&chs.length)fl=K.learnSpectrum(new Float32Array(chs[0]),sr,true);' +
+    'var fl=chs.length?K.learnSpectrum(new Float32Array(chs[0]),sr,true):null;' +
     'var out=[];for(var c=0;c<chs.length;c++){' +
     '  var r=K.denoiseChannel(new Float32Array(chs[c]),sr,fl,d.strength,d.gain,{voicePolish:true,patternDenoise:true});' +
     '  out.push(r.buffer);' +
@@ -67,14 +43,8 @@
       } catch (e) {
         done();
         try {
-          if (payload.type === 'learn') {
-            var f = kernel.learnSpectrum(new Float32Array(payload.samples), payload.sampleRate, !!payload.autoQuiet);
-            resolve({ floor: f ? f.buffer : null });
-            return;
-          }
           var sr = payload.sampleRate || 48000;
-          var fl = payload.floor ? kernel.resampleFloor(new Float32Array(payload.floor), payload.floorRate || sr, sr) : null;
-          if (!fl && payload.channels.length) fl = kernel.learnSpectrum(new Float32Array(payload.channels[0]), sr, true);
+          var fl = payload.channels.length ? kernel.learnSpectrum(new Float32Array(payload.channels[0]), sr, true) : null;
           resolve({
             channels: payload.channels.map(function (b) {
               return kernel.denoiseChannel(new Float32Array(b), sr, fl, payload.strength, payload.gain, { voicePolish: true, patternDenoise: true }).buffer;
@@ -98,23 +68,6 @@
         function fail(e) { if (!settled) { settled = true; reject(e || new Error('Could not decode audio track.')); } }
         var p = ctx.decodeAudioData(buf.slice(0), ok, fail);
         if (p && p.then) p.then(ok, fail);
-      });
-    });
-  }
-
-  function learnFromMediaBlob(blob, centerSec, windowSec) {
-    return decodeBlobAudio(blob).then(function (res) {
-      var ab = res.audioBuffer;
-      var sr = ab.sampleRate;
-      var ch0 = ab.getChannelData(0);
-      var winLen = Math.round((windowSec || 2.2) * sr);
-      var start = typeof centerSec === 'number' && centerSec >= 0
-        ? Math.max(0, Math.min(ch0.length - winLen, Math.round(centerSec * sr - winLen * 0.25)))
-        : 0;
-      var slice = ch0.slice(start, Math.min(ch0.length, start + Math.max(kernel.N * 2, winLen)));
-      return runWorker({ type: 'learn', samples: slice.buffer, sampleRate: sr, autoQuiet: typeof centerSec !== 'number' }, [slice.buffer]).then(function (out) {
-        if (!out.floor) throw new Error('Could not sample noise from this clip.');
-        return saveProfile(new Float32Array(out.floor), sr);
       });
     });
   }
@@ -164,8 +117,6 @@
     var o = opts || {};
     var strength = typeof o.strength === 'number' ? o.strength : 0.75;
     var gain = typeof o.gain === 'number' ? o.gain : 1;
-    var prof = o.profile || activeProfile;
-    var usedSaved = !!prof;
 
     return decodeBlobAudio(blob).then(function (dec) {
       var ab = dec.audioBuffer;
@@ -184,8 +135,6 @@
         type: 'clean',
         channels: bufs,
         sampleRate: sr,
-        floor: prof ? Array.prototype.slice.call(prof.floor) : null,
-        floorRate: prof ? prof.sampleRate : sr,
         strength: strength,
         gain: gain,
       }, xfer).then(function (res) {
@@ -197,7 +146,7 @@
           return encodeWebCodecsAudio(chs, sr, 'opus', 192000).then(function (enc) {
             var wm = AVR.remuxWebm.remux(raw, enc.packets, nCh, sr, durMs, false);
             if (!wm) throw new Error('Could not remux WebM video.');
-            return { blob: wm, ext: 'webm', mimeType: 'video/webm', durationMs: durMs, usedSavedProfile: usedSaved };
+            return { blob: wm, ext: 'webm', mimeType: 'video/webm', durationMs: durMs };
           });
         }
         if (!isAudio && AVR.remuxMp4 && AVR.remuxMp4.isMp4(raw)) {
@@ -205,7 +154,7 @@
           if (vid) {
             return encodeWebCodecsAudio(chs, sr, 'mp4a.40.2', 192000).then(function (enc) {
               var mp4 = AVR.remuxMp4.mux(vid, raw, enc.packets, enc.description, nCh, sr, durMs);
-              return { blob: mp4, ext: 'mp4', mimeType: 'video/mp4', durationMs: durMs, usedSavedProfile: usedSaved };
+              return { blob: mp4, ext: 'mp4', mimeType: 'video/mp4', durationMs: durMs };
             });
           }
         }
@@ -215,7 +164,7 @@
           var aBlob = wantMp4
             ? AVR.remuxMp4.mux(null, raw, enc.packets, enc.description, nCh, sr, durMs)
             : AVR.remuxWebm.remux(null, enc.packets, nCh, sr, durMs, true);
-          return { blob: aBlob, ext: wantMp4 ? 'm4a' : 'webm', mimeType: wantMp4 ? 'audio/mp4' : 'audio/webm', durationMs: durMs, usedSavedProfile: usedSaved };
+          return { blob: aBlob, ext: wantMp4 ? 'm4a' : 'webm', mimeType: wantMp4 ? 'audio/mp4' : 'audio/webm', durationMs: durMs };
         }).catch(function () {
           var wav = AVR.wav.encode({
             numberOfChannels: nCh,
@@ -223,7 +172,7 @@
             length: chs[0].length,
             getChannelData: function (idx) { return chs[idx]; },
           });
-          return { blob: wav, ext: 'wav', mimeType: 'audio/wav', durationMs: durMs, usedSavedProfile: usedSaved };
+          return { blob: wav, ext: 'wav', mimeType: 'audio/wav', durationMs: durMs };
         });
       });
     });
@@ -234,11 +183,6 @@
     learnSpectrum: kernel.learnSpectrum,
     denoiseChannel: kernel.denoiseChannel,
     resampleFloor: kernel.resampleFloor,
-    getProfile: function () { return activeProfile; },
-    hasProfile: function () { return !!activeProfile; },
-    saveProfile: saveProfile,
-    clearProfile: clearProfile,
-    learnFromMediaBlob: learnFromMediaBlob,
     cleanMediaBlob: cleanMediaBlob,
   };
 })(window.AVR = window.AVR || {});

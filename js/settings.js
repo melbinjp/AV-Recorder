@@ -6,7 +6,7 @@
   var KEY = 'avr.settings.v1';
 
   var DEFAULTS = {
-    dspVersion: 2,
+    dspVersion: 3,
     mode: 'camera', // camera | screen | screencam | audio
     videoDeviceId: '',
     audioDeviceId: '', // '' = system default, 'none' = no microphone
@@ -21,14 +21,10 @@
     systemAudio: true,
     micGain: 1,
     systemGain: 1,
-    voicePolish: true, // Default ON: de-click, plosive guard, limiter, voice-first clarity
-    patternDenoise: false,
-    denoiseStrength: 75, // 0..100%
-    // Browser WebRTC noiseSuppression and autoGainControl are off by default so
-    // they do not chop soft speech tails or pump room noise during sampling.
-    noiseSuppression: false,
+    // The browser's own microphone processing (native, off the page's threads).
+    noiseSuppression: true,
     echoCancellation: true,
-    autoGainControl: false,
+    autoGainControl: true,
     countdown: 3,
     countdownBeep: true,
     floatingControls: true,
@@ -62,12 +58,13 @@
         out[key] = val;
       }
     });
-    // Upgrade pre-2.2.0 saved settings so WebRTC AGC/RNNoise stops fighting voicePolish.
-    if (saved.dspVersion !== 2) {
-      out.dspVersion = 2;
-      out.voicePolish = true;
-      out.noiseSuppression = false;
-      out.autoGainControl = false;
+    // 2.2.0 and 2.2.1 turned the browser's noise suppression and automatic
+    // volume off and removed the controls. Turn them back on once, so quiet
+    // microphones are audible again.
+    if (saved.dspVersion !== 3) {
+      out.dspVersion = 3;
+      out.noiseSuppression = true;
+      out.autoGainControl = true;
     }
     return out;
   }
@@ -86,8 +83,6 @@
   if (isNaN(settings.micGain)) settings.micGain = 1;
   settings.systemGain = Math.min(3, Math.max(0, Number(settings.systemGain)));
   if (isNaN(settings.systemGain)) settings.systemGain = 1;
-  settings.denoiseStrength = Math.min(100, Math.max(0, Number(settings.denoiseStrength)));
-  if (isNaN(settings.denoiseStrength)) settings.denoiseStrength = 75;
   settings.prompter.speed = Math.min(10, Math.max(1, Number(settings.prompter.speed) || 3));
   settings.prompter.fontSize = Math.min(72, Math.max(16, Number(settings.prompter.fontSize) || 32));
   settings.bubble.x = Math.min(1, Math.max(0, Number(settings.bubble.x)));

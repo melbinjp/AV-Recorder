@@ -1,10 +1,8 @@
-// Default-on voice-priority studio processor and spectral noise suppressor.
+// Voice-priority cleaning kernel for finished recordings.
 //
-// Runs identically in two contexts:
-//  1. <script src="js/voice-studio.js">: exposes AVR.voiceKernel on window for
-//     unit tests and the offline video-cleaning Worker.
-//  2. audioWorklet.addModule('js/voice-studio.js'): registers the real-time
-//     'avr-denoise' AudioWorkletProcessor on the browser's audio thread.
+// It runs only after recording, inside a background Worker started by
+// audio-clean.js (and on window for the unit tests). It never runs in the live
+// recording path: live processing caused frozen video gaps in 2.1.0-2.2.1.
 //
 // Design rule: NEVER filter or muffle the speaker's voice.
 //  - Sub-ms impulse de-clicker removes sharp mouse, key, and mouth clicks (<0.7ms)
@@ -468,116 +466,6 @@
       suppressFrame: suppressFrame,
       denoiseChannel: denoiseChannel,
     };
-  }
-
-  var G = typeof window !== 'undefined' ? window : (typeof self !== 'undefined' ? self : globalThis);
-
-  if (G && typeof G.registerProcessor === 'function' && typeof G.AudioWorkletProcessor === 'function') {
-    var K = makeVoiceKernel();
-    class VoiceStudioWorklet extends G.AudioWorkletProcessor {
-      constructor() {
-        super();
-        this.voicePolish = true;
-        this.patternDenoise = false;
-        this.strength = 0.75;
-        this.floor = null;
-        this.learning = false;
-        this.chunks = [];
-        this.samples = 0;
-        this.target = Math.round((G.sampleRate || 48000) * 2.4);
-        this.ringLen = K.N * 4;
-        var sr = G.sampleRate || 48000;
-        this.ch = [this._ring(sr), this._ring(sr)];
-        var proc = this;
-        this.port.onmessage = function (ev) {
-          var d = ev.data || {};
-          if (d.type === 'config') {
-            if (typeof d.voicePolish === 'boolean') proc.voicePolish = d.voicePolish;
-            if (typeof d.enabled === 'boolean') proc.patternDenoise = d.enabled;
-            if (typeof d.strength === 'number') proc.strength = d.strength;
-          } else if (d.type === 'profile') {
-            proc.floor = d.floor ? K.resampleFloor(d.floor, d.sampleRate || sr, sr) : null;
-          } else if (d.type === 'learn-start') {
-            proc.learning = true;
-            proc.chunks = [];
-            proc.samples = 0;
-            proc.target = Math.round(sr * (d.seconds || 2.4));
-          }
-        };
-      }
-      _ring(sr) {
-        return {
-          inp: new Float32Array(this.ringLen),
-          out: new Float32Array(this.ringLen),
-          w: 0, r: 0, fill: 0, ready: 0, primed: false,
-          dsp: K.createChannelState(sr),
-        };
-      }
-      process(inputs, outputs) {
-        var inp = inputs[0];
-        var out = outputs[0];
-        if (!out || !out.length) return true;
-        var nCh = out.length;
-        var bLen = out[0].length;
-        var sr = G.sampleRate || 48000;
-
-        if (this.learning && inp && inp[0]) {
-          var cp = new Float32Array(inp[0]);
-          this.chunks.push(cp);
-          this.samples += cp.length;
-          if (this.samples >= this.target) {
-            this.learning = false;
-            var all = new Float32Array(this.samples);
-            var off = 0;
-            for (var li = 0; li < this.chunks.length; li++) { all.set(this.chunks[li], off); off += this.chunks[li].length; }
-            this.chunks = [];
-            this.floor = K.learnSpectrum(all, sr, false);
-            this.port.postMessage({ type: 'learned', floor: this.floor ? Array.prototype.slice.call(this.floor) : null, sampleRate: sr });
-          }
-        }
-
-        var active = this.voicePolish || (this.patternDenoise && !!this.floor);
-        if (!active || !inp || !inp.length) {
-          for (var c0 = 0; c0 < nCh; c0++) {
-            var s0 = inp && (inp[c0] || inp[0]);
-            if (s0) out[c0].set(s0); else out[c0].fill(0);
-          }
-          return true;
-        }
-
-        var mask = this.ringLen - 1;
-        for (var c = 0; c < nCh; c++) {
-          var src = inp[c] || inp[0];
-          var dst = out[c];
-          var st = this.ch[c] || (this.ch[c] = this._ring(sr));
-          for (var s = 0; s < bLen; s++) {
-            var pre = K.preSample(st.dsp.pre, src[s], this.voicePolish);
-            st.inp[st.w] = pre;
-            st.w = (st.w + 1) & mask;
-            if (++st.fill >= K.HOP) {
-              st.fill -= K.HOP;
-              var fs = (st.w - K.N + this.ringLen) & mask;
-              for (var k = 0; k < K.N; k++) { st.dsp.re[k] = st.inp[(fs + k) & mask] * K.win[k]; st.dsp.im[k] = 0; }
-              K.suppressFrame(st.dsp, this.floor, this.strength, sr, this.voicePolish, this.patternDenoise && !!this.floor);
-              for (var j = 0; j < K.N; j++) st.out[(fs + j) & mask] += st.dsp.re[j] * K.win[j];
-              if (!st.primed) { st.r = fs; st.ready = K.HOP; st.primed = true; } else st.ready += K.HOP;
-            }
-            if (st.ready > 0) {
-              var rawOut = st.out[st.r];
-              st.out[st.r] = 0;
-              st.r = (st.r + 1) & mask;
-              st.ready--;
-              dst[s] = K.postSample(st.dsp.post, rawOut, this.voicePolish);
-            } else {
-              dst[s] = 0;
-            }
-          }
-        }
-        return true;
-      }
-    }
-    G.registerProcessor('avr-denoise', VoiceStudioWorklet);
-    return;
   }
 
   if (typeof window === 'undefined') return;

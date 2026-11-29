@@ -2,6 +2,19 @@
 
 Each release bumps the version in `js/version.js` and adds a section here. A test fails if they disagree.
 
+## 2.2.2 (2026-11-30)
+
+**Fixed**
+- Saved videos froze for 1-2 seconds and played at 5-13 fps, and sound could go missing. Measured in Edge on a real screen: the live audio processor (2.2.0) and the off-thread video compositor (2.1.0) both stalled the recorder. Both are gone from the recording path, which is back to the 2.0 pipeline: the raw microphone track goes straight to the recorder, the Web Audio mixer is used only to combine computer sound or change a volume and holds only gain nodes, and Screen + Cam draws on the page with `captureStream()`. A camera take now plays back at its full frame rate with no freeze over 70 ms.
+- The browser's own noise suppression and automatic volume are back on (2.2.0 turned them off and removed the controls), so quiet microphones are audible again.
+- Noise cleaning (Clean background noise, Clean a video file) now always learns the noise from the clip itself. Saved room-hum profiles are deleted, because some were learned while someone was talking.
+
+**Kept**
+- The cached camera-bubble shadow, no blur behind the stage, and the 20 Hz meter, which removed the page lag without touching the recording path.
+
+**Tests**
+- A camera take must use the raw microphone track, have audible sound, and play back without a freeze over 400 ms. The Screen + Cam test checks that both mixed and cleaned recordings have audible sound.
+
 ## 2.2.1 (2026-11-29)
 
 **Simplified & Automated**

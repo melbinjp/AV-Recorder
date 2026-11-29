@@ -23,10 +23,10 @@ AV Recorder is a static web app that records camera, screen and audio entirely i
 | `js/formats.js` | Chooses a MIME type and bitrate the browser can actually record. |
 | `js/webm-duration.js` | EBML patcher that writes the missing Duration into WebM headers. |
 | `js/wav.js` | Decodes any recording's audio and writes 16-bit WAV. |
-| `js/voice-studio.js` | Default-on AudioWorklet + Worker voice polish: de-clicker, 75 Hz HPF, harmonic voice-preserving noise suppressor, and -1 dBFS lookahead limiter. |
+| `js/voice-studio.js` | Cleaning kernel for finished recordings (runs in a Worker): click remover, 75 Hz high-pass, voice-preserving noise suppressor, -1 dBFS limiter. Never in the live path. |
 | `js/remux-webm.js`, `js/remux-mp4.js`, `js/audio-clean.js` | Lossless WebM and MP4/fMP4 video stream-copy remuxers and background Worker noise cleaner. |
-| `js/audio-engine.js` | Web Audio: level meters, smooth Mic + System mixer, and AudioWorklet host. |
-| `js/compositor.js` | Off-main-thread Web Worker (`OffscreenCanvas` + `MediaStreamTrackGenerator`) video compositor with fallback canvas ring cache. |
+| `js/audio-engine.js` | Web Audio: level meters, and a gain-only mixer for microphone + computer sound. No live processing. |
+| `js/compositor.js` | Canvas compositing (camera bubble, aspect crop) recorded with `captureStream()`, clocked by a Web Worker, cached bubble shadow. |
 | `js/session.js` | One recording: MediaRecorder, chunked storage, timing, finalizing, crash recovery. |
 | `js/sources.js` | Getting, holding and releasing camera, microphone and screen. No UI. |
 | `js/teleprompter.js`, `js/pip.js` | Teleprompter, and floating controls (Document Picture-in-Picture). |

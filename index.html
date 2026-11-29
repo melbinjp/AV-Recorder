@@ -299,15 +299,7 @@
               <label for="systemGain">System / tab volume <output id="systemGainValue" for="systemGain">100%</output></label>
               <input type="range" id="systemGain" min="0" max="300" step="5" value="100">
             </div>
-            <div class="noise-box">
-              <div class="noise-actions">
-                <button type="button" class="btn btn-sm btn-secondary" id="sampleNoiseBtn">
-                  <svg class="icon" aria-hidden="true"><use href="#i-waveform"></use></svg> Calibrate room hum (2.5s)
-                </button>
-                <button type="button" class="btn btn-sm btn-ghost" id="clearNoiseBtn" hidden>Reset</button>
-              </div>
-              <p class="hint" id="noiseProfileStatus"></p>
-            </div>
+            <p class="hint">Set volumes before you record. To remove background hum and clicks, use <strong>Clean background noise</strong> after recording; your original stays untouched.</p>
             <div class="field" data-modes="audio">
               <label for="audioFormat">File format</label>
               <select id="audioFormat"></select>

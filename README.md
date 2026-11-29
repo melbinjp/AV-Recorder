@@ -68,9 +68,9 @@ It's a static site: plain HTML, CSS and JavaScript with no build step, framework
 | `js/sources.js` | Camera, microphone and screen capture |
 | `js/session.js` | One recording: MediaRecorder, chunked saving, timing, crash recovery |
 | `js/store.js` | On-device storage (IndexedDB) |
-| `js/compositor.js` | Off-main-thread Web Worker (`OffscreenCanvas`) video compositing |
-| `js/audio-engine.js`, `js/voice-studio.js` | Live Mic/System mixer and default-on AudioWorklet voice polish & de-clicker |
-| `js/audio-clean.js`, `js/remux-webm.js`, `js/remux-mp4.js` | Noise-pattern cleaner and lossless WebM/MP4 video stream-copy remuxers |
+| `js/compositor.js` | Screen + camera bubble and aspect-ratio cropping, drawn on a canvas |
+| `js/audio-engine.js` | Level meters and microphone/computer-sound mixing (gain only) |
+| `js/voice-studio.js`, `js/audio-clean.js`, `js/remux-webm.js`, `js/remux-mp4.js` | After-recording noise and click cleaner, and lossless WebM/MP4 remuxers that keep the original video |
 | `js/formats.js` | Picks a recording format and bitrate the browser supports |
 | `js/webm-duration.js` | Writes the missing duration into WebM files |
 | `js/wav.js` | WAV export |
