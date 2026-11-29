@@ -363,6 +363,66 @@ test('hides sidepanel, library and stage teleprompter while screen recording', a
   await context.close();
 });
 
+test('runs compositor off-thread, adjusts mic/system mixer live, samples noise and cleans saved video losslessly', async () => {
+  const { page, errors, context } = await openApp(browser, server.url, {
+    settings: { mode: 'screencam', countdown: 0 },
+  });
+  await startPreview(page);
+
+  // 1. Compositor runs off the main thread in Chromium.
+  assert.equal(await page.evaluate(() => window.AVR.app.compositor && window.AVR.app.compositor.offThread), true);
+
+  // 2. Sample room noise live on the audio thread (2.5s) and verify profile activates.
+  await page.click('#sampleNoiseBtn');
+  await page.waitForFunction(() => window.AVR.dsp.hasProfile() && !window.AVR.app.samplingNoise, null, { timeout: 10000 });
+  assert.equal(await page.evaluate(() => window.AVR.settings.patternDenoise), true);
+
+  // 3. Record and adjust both Microphone volume and System volume live mid-recording.
+  await record(page, 1600);
+  const mixerState = await page.evaluate(() => {
+    const micEl = document.getElementById('micGain');
+    const sysEl = document.getElementById('systemGain');
+    micEl.value = '145';
+    micEl.dispatchEvent(new Event('input', { bubbles: true }));
+    sysEl.value = '65';
+    sysEl.dispatchEvent(new Event('input', { bubbles: true }));
+    const m = window.AVR.app.mixer;
+    return {
+      micDisabled: micEl.disabled,
+      sysDisabled: sysEl.disabled,
+      micGain: m && m.gainValue,
+      sysGain: m && m.sysGainValue,
+      hasDenoise: !!(m && m.denoiseNode),
+    };
+  });
+  assert.equal(mixerState.micDisabled, false);
+  assert.equal(mixerState.sysDisabled, false);
+  assert.equal(mixerState.micGain, 1.45);
+  assert.equal(mixerState.sysGain, 0.65);
+  assert.equal(mixerState.hasDenoise, true);
+
+  await stop(page);
+  const orig = await reviewInfo(page);
+  assert.ok(orig.width > 0 && orig.height > 0);
+
+  // 4. Clean noise on the finished video without re-encoding video frames.
+  await page.click('#cleanAudioBtn');
+  await page.waitForFunction(() => {
+    const r = window.AVR.app.review.item;
+    return r && /\(clean\)$/i.test(r.name) && document.getElementById('playbackVideo').readyState >= 1;
+  }, null, { timeout: 15000 });
+
+  const cleaned = await reviewInfo(page);
+  assert.match(cleaned.name, /\(clean\)$/i);
+  assert.equal(cleaned.width, orig.width);
+  assert.equal(cleaned.height, orig.height);
+  assert.ok(Number.isFinite(cleaned.elementDuration) && cleaned.elementDuration > 0.8);
+  assert.equal(await page.locator('#libraryList .rec-card').count(), 2);
+
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 function MediaRecorderSupported(mime) {
   return typeof mime === 'string' && mime.includes('/');
 }

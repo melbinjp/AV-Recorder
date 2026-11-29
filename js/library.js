@@ -1,21 +1,33 @@
-// "Your recordings": everything recorded in this browser, saved on the device.
+// "Your recordings": everything recorded in this browser, saved on the device,
+// plus one-click noise cleaning for saved or imported video/audio files.
 (function (AVR) {
   'use strict';
 
   var MODE_ICONS = { camera: 'video-camera', screen: 'monitor', screencam: 'user-focus', audio: 'waveform' };
 
   function Library(root, handlers) {
+    var self = this;
     this.root = root;
     this.handlers = handlers || {};
     this.list = root.querySelector('#libraryList');
     this.empty = root.querySelector('#libraryEmpty');
     this.storageEl = root.querySelector('#libraryStorage');
     this.clearBtn = root.querySelector('#clearLibraryBtn');
+    this.importBtn = document.getElementById('importCleanBtn');
+    this.importInput = document.getElementById('importMediaInput');
     this.recs = [];
     this.urls = [];
     this.blobCache = {};
     this.list.addEventListener('click', this._onClick.bind(this));
     if (this.clearBtn) this.clearBtn.addEventListener('click', this._clearAll.bind(this));
+    if (this.importBtn && this.importInput) {
+      this.importBtn.addEventListener('click', function () { self.importInput.click(); });
+      this.importInput.addEventListener('change', function () {
+        var file = self.importInput.files && self.importInput.files[0];
+        self.importInput.value = '';
+        if (file) self.cleanExternalFile(file);
+      });
+    }
   }
 
   Library.prototype.refresh = function () {
@@ -47,7 +59,6 @@
     var note = this.root.querySelector('#libraryPersist');
     return AVR.store.status().then(function (st) {
       if (note) {
-        // Only worth saying once there is something to lose.
         note.hidden = !st.available || st.persisted || !this.recs.length;
       }
       if (!st.quota) {
@@ -106,6 +117,7 @@
           '<div class="rec-actions">' +
             '<button type="button" class="btn btn-sm btn-success" data-action="download">' + AVR.icon('download-simple') + '<span>Download</span></button>' +
             (canShare ? '<button type="button" class="btn btn-sm btn-secondary" data-action="share">' + AVR.icon('share-network') + '<span>Share</span></button>' : '') +
+            '<button type="button" class="btn btn-sm btn-secondary" data-action="clean" title="Remove background noise pattern without re-encoding video">' + AVR.icon('waveform') + '<span>Clean noise</span></button>' +
             '<button type="button" class="btn btn-sm btn-secondary" data-action="wav" title="Save the sound as a WAV file for editing">' + AVR.icon('file-audio') + '<span>WAV</span></button>' +
           '</div>' +
         '</div>';
@@ -158,6 +170,8 @@
       }).catch(function (err) { AVR.toast(err.message, 'error'); });
     } else if (action === 'share') {
       this.share(rec);
+    } else if (action === 'clean') {
+      this.cleanRec(rec, btn);
     } else if (action === 'wav') {
       this.exportWav(rec, btn);
     } else if (action === 'rename') {
@@ -173,6 +187,78 @@
     }
   };
 
+  Library.prototype.cleanRec = function (rec, btn) {
+    var self = this;
+    if (!AVR.dsp) return Promise.resolve();
+    if (btn) { btn.disabled = true; btn.classList.add('busy'); }
+    var strength = (AVR.settings && AVR.settings.denoiseStrength ? AVR.settings.denoiseStrength : 75) / 100;
+    return this.loadBlob(rec).then(function (blob) {
+      return AVR.dsp.cleanMediaBlob(blob, { kind: rec.kind, ext: rec.ext, strength: strength, gain: 1 });
+    }).then(function (res) {
+      var cleanName = / \(clean\)$/i.test(rec.name) ? rec.name : rec.name + ' (clean)';
+      return AVR.store.saveCompleteBlob({
+        name: cleanName,
+        mode: rec.mode,
+        kind: rec.kind,
+        mimeType: res.mimeType,
+        ext: res.ext,
+        width: rec.width || 0,
+        height: rec.height || 0,
+        durationMs: res.durationMs || rec.durationMs,
+        thumb: rec.thumb || null,
+      }, res.blob).then(function (saved) {
+        self.blobCache[saved.id] = res.blob;
+        return self.refresh().then(function () {
+          if (self.handlers.onCleaned) self.handlers.onCleaned(saved.record, res.blob, saved.saved);
+          AVR.toast('Cleaned copy saved to Your recordings.', 'success');
+        });
+      });
+    }).catch(function (err) {
+      AVR.toast('Could not clean noise: ' + ((err && err.message) || 'unsupported file'), 'error');
+    }).then(function () {
+      if (btn) { btn.disabled = false; btn.classList.remove('busy'); }
+    });
+  };
+
+  Library.prototype.cleanExternalFile = function (file) {
+    var self = this;
+    if (!AVR.dsp || !file) return Promise.resolve();
+    var btn = this.importBtn;
+    if (btn) { btn.disabled = true; btn.classList.add('busy'); }
+    var base = String(file.name || 'Imported video').replace(/\.[^.]+$/, '');
+    var extMatch = String(file.name || '').match(/\.([a-z0-9]+)$/i);
+    var inExt = extMatch ? extMatch[1].toLowerCase() : 'mp4';
+    var isAudio = /^audio\//i.test(file.type || '') || /^(mp3|wav|m4a|ogg|flac)$/i.test(inExt);
+    var strength = (AVR.settings && AVR.settings.denoiseStrength ? AVR.settings.denoiseStrength : 75) / 100;
+
+    return AVR.dsp.cleanMediaBlob(file, {
+      kind: isAudio ? 'audio' : 'video',
+      ext: inExt,
+      strength: strength,
+      gain: 1,
+    }).then(function (res) {
+      var cleanName = base + ' (clean)';
+      return AVR.store.saveCompleteBlob({
+        name: cleanName,
+        mode: isAudio ? 'audio' : 'screen',
+        kind: isAudio ? 'audio' : 'video',
+        mimeType: res.mimeType,
+        ext: res.ext,
+        durationMs: res.durationMs,
+      }, res.blob).then(function (saved) {
+        self.blobCache[saved.id] = res.blob;
+        return self.refresh().then(function () {
+          if (self.handlers.onCleaned) self.handlers.onCleaned(saved.record, res.blob, saved.saved);
+          AVR.toast('Cleaned "' + file.name + '" without re-encoding video.', 'success');
+        });
+      });
+    }).catch(function (err) {
+      AVR.toast('Could not clean "' + file.name + '": ' + ((err && err.message) || 'unsupported format'), 'error');
+    }).then(function () {
+      if (btn) { btn.disabled = false; btn.classList.remove('busy'); }
+    });
+  };
+
   Library.prototype.share = function (rec) {
     var self = this;
     var fileName = this.fileName(rec);
@@ -183,8 +269,6 @@
       }
       return AVR.shareFile(blob, fileName, rec.name).catch(function (err) {
         if (err && err.name === 'AbortError') return;
-        // Safari needs the share to start straight from the tap; the file is
-        // cached now, so a second tap works.
         if (err && err.name === 'NotAllowedError') AVR.toast('Tap Share again to open the share sheet.', 'info');
         else AVR.toast('Sharing failed: ' + (err && err.message ? err.message : 'unknown error'), 'error');
       });

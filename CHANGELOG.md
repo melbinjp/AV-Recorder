@@ -2,6 +2,16 @@
 
 Each release bumps the version in `js/version.js` and adds a section here. A test fails if they disagree.
 
+## 2.1.0 (2026-11-29)
+
+**Added**
+- Audio mixer with independent Microphone volume (0–300%) and System/tab sound volume (0–300%) controls that adjust live before and during recording.
+- Pattern noise cancellation for both live recordings and finished videos: sample 2.5 seconds of room noise (fan, AC, hum) or sample directly from a quiet moment in a saved video, then suppress that spectral pattern live via an `AudioWorklet` or offline via a background Worker (`Clean noise` / `Clean a video…`). Cleaning a saved WebM or MP4 copies the original video stream without re-encoding a single video frame.
+
+**Performance**
+- Moved video compositing (`Screen + Cam` and cropped camera modes) onto a dedicated Web Worker (`OffscreenCanvas` + `MediaStreamTrackProcessor`/`Generator`) with a cached bubble shadow sprite, eliminating main-thread per-frame Gaussian blur and canvas stalls.
+- Removed continuous GPU `backdrop-filter` blur repaints behind the live video stage and throttled level-meter DOM updates to 20 Hz.
+
 ## 2.0.2 (2026-11-29)
 
 **Fixed**

@@ -1,24 +1,30 @@
 // The level meter under the preview, its copy in the floating controls, and
 // the scrolling level history shown on the stage in Audio mode.
 //
-// It draws on animation frames. Those stop in a hidden tab, so while the tab
-// is hidden the loop runs on the floating window's frames instead (if it is
-// open), which is exactly when that copy of the meter is the one on screen.
+// Updates are throttled to ~20 Hz and diff DOM writes so high-refresh displays
+// (120/144 Hz) do not spend main-thread time updating accessibility attributes
+// or layout on every animation frame.
 (function (AVR) {
   'use strict';
 
   var SILENCE = 0.001; // -60 dBFS: anything quieter reads as silence
+  var FRAME_INTERVAL_MS = 48; // ~20 Hz smooth metering with low CPU cost
 
   // els: meter, fill, peak, db, floatFill, viz (canvas)
-  // opts: gain() → number, muted() → bool, recording() → bool, floatingWindow() → Window|null
+  // opts: gain() -> number, muted() -> bool, recording() -> bool, floatingWindow() -> Window|null
   function MeterView(els, opts) {
     this.els = els;
     this.opts = opts;
     this.meter = null;
     this.frame = 0;
     this.frameWin = null;
+    this.lastDraw = 0;
+    this.lastDbText = '';
+    this.lastCls = '';
+    this.lastAria = '';
     this.peakHold = 0;
     this.history = [];
+    this.vizCtx = null;
   }
 
   MeterView.prototype.attach = function (meter) {
@@ -40,23 +46,25 @@
     if (visible) this.sizeViz();
   };
 
-  // (Re)starts the draw loop on whichever window is currently visible.
   MeterView.prototype.start = function () {
     var self = this;
     this.stop();
     if (!this.meter) return;
-    var step = function () {
+    var step = function (ts) {
       self.frame = 0;
-      self.draw();
+      if (!ts || ts - self.lastDraw >= FRAME_INTERVAL_MS) {
+        self.lastDraw = ts || 0;
+        self.draw();
+      }
       var win = window;
       if (document.visibilityState !== 'visible') {
         win = self.opts.floatingWindow() || null;
-        if (!win) return; // resumes on visibilitychange
+        if (!win) return;
       }
       self.frameWin = win;
       self.frame = win.requestAnimationFrame(step);
     };
-    step();
+    step(0);
   };
 
   MeterView.prototype.stop = function () {
@@ -73,6 +81,9 @@
     e.db.textContent = '–∞ dB';
     e.floatFill.style.transform = 'scaleX(0)';
     e.meter.className = 'meter';
+    this.lastDbText = '–∞ dB';
+    this.lastCls = 'meter';
+    this.lastAria = '';
     this.peakHold = 0;
   };
 
@@ -83,17 +94,38 @@
     var peak = muted ? 0 : Math.min(1, level.peak * this.opts.gain());
     var db = peak > SILENCE ? (20 * Math.log(peak)) / Math.LN10 : -Infinity;
     var pos = db === -Infinity ? 0 : Math.max(0, Math.min(1, (db + 60) / 60));
-    this.peakHold = Math.max(pos, this.peakHold - 0.006);
+    this.peakHold = Math.max(pos, this.peakHold - 0.018);
 
     var e = this.els;
     var scale = 'scaleX(' + pos.toFixed(3) + ')';
+    var floatOpen = !!this.opts.floatingWindow();
+    var pageVisible = document.visibilityState === 'visible';
+
+    if (floatOpen) e.floatFill.style.transform = scale;
+    if (!pageVisible) return;
+
     e.fill.style.transform = scale;
-    e.floatFill.style.transform = scale;
     e.peak.style.left = (this.peakHold * 100).toFixed(1) + '%';
+
     var cls = db > -1 ? 'clip' : db > -9 ? 'hot' : '';
-    e.meter.className = 'meter ' + cls;
-    e.db.textContent = muted ? 'Muted' : db === -Infinity ? '–∞ dB' : Math.round(db) + ' dB';
-    e.meter.setAttribute('aria-valuenow', db === -Infinity ? '-60' : String(Math.round(Math.max(-60, db))));
+    var fullCls = cls ? 'meter ' + cls : 'meter';
+    if (fullCls !== this.lastCls) {
+      e.meter.className = fullCls;
+      this.lastCls = fullCls;
+    }
+
+    var dbText = muted ? 'Muted' : db === -Infinity ? '–∞ dB' : Math.round(db) + ' dB';
+    if (dbText !== this.lastDbText) {
+      e.db.textContent = dbText;
+      this.lastDbText = dbText;
+    }
+
+    var aria = db === -Infinity ? '-60' : String(Math.round(Math.max(-60, db)));
+    if (aria !== this.lastAria) {
+      e.meter.setAttribute('aria-valuenow', aria);
+      this.lastAria = aria;
+    }
+
     if (!e.viz.hidden) this.drawViz(pos, cls);
   };
 
@@ -106,11 +138,9 @@
     c.height = Math.max(1, Math.round(rect.height * ratio));
   };
 
-  // A scrolling level history: easy to read at a glance, and it makes gaps
-  // and clipping obvious.
   MeterView.prototype.drawViz = function (pos, cls) {
     var c = this.els.viz;
-    var ctx = c.getContext('2d');
+    var ctx = this.vizCtx || (this.vizCtx = c.getContext('2d'));
     var W = c.width;
     var H = c.height;
     if (!W || !H) return;

@@ -152,6 +152,46 @@
       });
     },
 
+    // Saves an already-built media Blob (such as a noise-cleaned recording)
+    // in 1 MB chunks so it behaves identically to a live recording in Library.
+    saveCompleteBlob: function (meta, blob) {
+      var id = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+      var SLICE = 1024 * 1024;
+      var slices = [];
+      for (var off = 0; off < blob.size; off += SLICE) {
+        slices.push(blob.slice(off, Math.min(blob.size, off + SLICE), blob.type));
+      }
+      if (!slices.length) slices.push(blob);
+      var rec = {
+        id: id,
+        name: meta.name || 'Cleaned recording',
+        mode: meta.mode || (meta.kind === 'audio' ? 'audio' : 'screen'),
+        kind: meta.kind || 'video',
+        mimeType: meta.mimeType || blob.type || 'video/webm',
+        ext: meta.ext || 'webm',
+        width: meta.width || 0,
+        height: meta.height || 0,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+        durationMs: meta.durationMs || 0,
+        size: blob.size,
+        chunkCount: slices.length,
+        status: 'complete',
+        thumb: meta.thumb || null,
+      };
+      return withDb(function (d) {
+        var tx = d.transaction(['chunks', 'recordings'], 'readwrite');
+        var chStore = tx.objectStore('chunks');
+        for (var i = 0; i < slices.length; i++) {
+          chStore.put({ recId: id, seq: i, blob: slices[i] });
+        }
+        tx.objectStore('recordings').put(rec);
+        return done(tx).then(function () { return { id: id, saved: true, record: rec }; });
+      }).catch(function () {
+        return { id: id, saved: false, record: rec };
+      });
+    },
+
     // Returns [{seq, blob}] in recording order.
     getChunks: function (recId) {
       return withDb(function (d) {

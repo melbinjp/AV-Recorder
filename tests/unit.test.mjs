@@ -270,3 +270,47 @@ test('util: durations, sizes, dates and file names are formatted safely', async 
   assert.equal(r.names[4], 'Tab-here');
   assert.equal(r.escaped, '&lt;img src=x onerror=&quot;a&quot;&gt;&amp;&#39;');
 });
+
+test('dsp: learns patterned hum/fan noise and suppresses it while preserving speech tones', async () => {
+  const r = await page.evaluate(() => {
+    const sr = 48000;
+    const total = sr * 2; // 2 seconds
+    const noiseOnly = new Float32Array(sr);
+    const mixed = new Float32Array(total);
+    let seed = 12345;
+    const rand = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return (seed / 4294967296) * 2 - 1;
+    };
+    for (let i = 0; i < total; i++) {
+      const t = i / sr;
+      // Steady fan + mains harmonics (120 Hz, 240 Hz, 360 Hz) + broadband hiss
+      const hum = 0.08 * Math.sin(2 * Math.PI * 120 * t) +
+        0.05 * Math.sin(2 * Math.PI * 240 * t) +
+        0.03 * Math.sin(2 * Math.PI * 360 * t) +
+        0.02 * rand();
+      if (i < sr) noiseOnly[i] = hum;
+      // Second half adds a clear 620 Hz + 1240 Hz voice-band signal
+      const voice = i >= sr ? (0.42 * Math.sin(2 * Math.PI * 620 * t) + 0.2 * Math.sin(2 * Math.PI * 1240 * t)) : 0;
+      mixed[i] = hum + voice;
+    }
+    const rms = (arr, a, b) => {
+      let s = 0;
+      for (let i = a; i < b; i++) s += arr[i] * arr[i];
+      return Math.sqrt(s / (b - a));
+    };
+    const floor = window.AVR.dsp.learnSpectrum(noiseOnly, sr, false);
+    const cleaned = window.AVR.dsp.denoiseChannel(mixed, sr, floor, 0.85, 1.0);
+    const noiseBefore = rms(mixed, 4096, sr - 4096);
+    const noiseAfter = rms(cleaned, 4096, sr - 4096);
+    const voiceAfter = rms(cleaned, sr + 4096, total - 4096);
+    return {
+      bins: floor.length,
+      reductionDb: 20 * Math.log10(noiseBefore / Math.max(1e-9, noiseAfter)),
+      voiceAfter,
+    };
+  });
+  assert.equal(r.bins, 513);
+  assert.ok(r.reductionDb > 18, `expected >18 dB noise reduction, got ${r.reductionDb.toFixed(1)} dB`);
+  assert.ok(r.voiceAfter > 0.25, `expected clean voice signal >0.25 RMS, got ${r.voiceAfter.toFixed(3)}`);
+});

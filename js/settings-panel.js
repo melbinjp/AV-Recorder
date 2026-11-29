@@ -9,15 +9,19 @@
 
   // handlers: videoChanged(), deviceChanged(kind), micProcessingChanged(),
   //   mirrorChanged(), systemAudioChanged(), micGainChanged(gain),
+  //   systemGainChanged(gain), denoiseChanged(enabled, strength),
+  //   sampleNoiseRequested(), clearNoiseRequested(),
   //   bubbleChanged(), prompterVisibilityChanged(visible), qualityChanged(),
-  //   outputSize() → {width, height} | null
+  //   outputSize() -> {width, height} | null
   function SettingsPanel(prompter, handlers) {
     this.prompter = prompter;
     this.h = handlers;
     var ids = [
       'videoSource', 'audioSource', 'mirrorCamera', 'systemAudio', 'systemAudioHint', 'permissionHint',
-      'resolution', 'fps', 'quality', 'aspect', 'videoFormat', 'audioFormat', 'qualityHint', 'micGain',
-      'micGainValue', 'noiseSuppression', 'echoCancellation', 'autoGainControl', 'prompterVisible',
+      'resolution', 'fps', 'quality', 'aspect', 'videoFormat', 'audioFormat', 'qualityHint',
+      'micGain', 'micGainValue', 'systemGain', 'systemGainValue',
+      'patternDenoise', 'denoiseStrength', 'denoiseStrengthValue', 'sampleNoiseBtn', 'clearNoiseBtn', 'noiseProfileStatus',
+      'noiseSuppression', 'echoCancellation', 'autoGainControl', 'prompterVisible',
       'prompterScript', 'prompterSpeed', 'prompterSpeedValue', 'prompterSize', 'prompterSizeValue',
       'prompterAutoStart', 'prompterMirror', 'prompterSettings', 'countdown', 'countdownBeep',
       'floatingControls', 'floatingControlsField',
@@ -29,6 +33,7 @@
     this.populateFormats();
     this.updateSystemAudioHint();
     this.updateQualityHint();
+    this.updateNoiseProfileStatus();
   }
 
   SettingsPanel.prototype.bind = function () {
@@ -92,8 +97,34 @@
       h.micGainChanged(S.micGain);
     });
 
-    // Teleprompter: the on-stage toolbar and these controls edit the same
-    // settings, so each keeps the other in step.
+    e.systemGain.value = Math.round(S.systemGain * 100);
+    e.systemGainValue.textContent = e.systemGain.value + '%';
+    e.systemGain.addEventListener('input', function () {
+      S.systemGain = Number(e.systemGain.value) / 100;
+      e.systemGainValue.textContent = e.systemGain.value + '%';
+      AVR.saveSettings();
+      if (h.systemGainChanged) h.systemGainChanged(S.systemGain);
+    });
+
+    check(e.patternDenoise, S, 'patternDenoise', function () {
+      self.updateNoiseProfileStatus();
+      if (h.denoiseChanged) h.denoiseChanged(S.patternDenoise, S.denoiseStrength / 100);
+    });
+    e.denoiseStrength.value = Math.round(S.denoiseStrength);
+    e.denoiseStrengthValue.textContent = e.denoiseStrength.value + '%';
+    e.denoiseStrength.addEventListener('input', function () {
+      S.denoiseStrength = Number(e.denoiseStrength.value);
+      e.denoiseStrengthValue.textContent = e.denoiseStrength.value + '%';
+      AVR.saveSettings();
+      if (h.denoiseChanged) h.denoiseChanged(S.patternDenoise, S.denoiseStrength / 100);
+    });
+    e.sampleNoiseBtn.addEventListener('click', function () {
+      if (h.sampleNoiseRequested) h.sampleNoiseRequested();
+    });
+    e.clearNoiseBtn.addEventListener('click', function () {
+      if (h.clearNoiseRequested) h.clearNoiseRequested();
+    });
+
     var p = S.prompter;
     var prompter = this.prompter;
     e.prompterScript.value = p.text;
@@ -110,7 +141,6 @@
     prompter.onStyleChange = function () { self.syncPrompter(); };
     this.syncPrompter();
 
-    // Camera bubble
     $$('.segmented[data-setting]').forEach(function (group) {
       var path = group.getAttribute('data-setting').split('.');
       function sync() {
@@ -137,6 +167,26 @@
         h.bubbleChanged();
       });
     });
+  };
+
+  SettingsPanel.prototype.updateNoiseProfileStatus = function (sampling) {
+    var e = this.els;
+    var has = AVR.dsp && AVR.dsp.hasProfile();
+    e.patternDenoise.checked = !!S.patternDenoise;
+    e.clearNoiseBtn.hidden = !has || !!sampling;
+    e.sampleNoiseBtn.disabled = !!sampling;
+    e.sampleNoiseBtn.classList.toggle('busy', !!sampling);
+    if (sampling) {
+      e.noiseProfileStatus.textContent = 'Listening to room noise for 2.5s… stay quiet while fan or hum runs.';
+      return;
+    }
+    if (has) {
+      e.noiseProfileStatus.textContent = S.patternDenoise
+        ? 'Noise pattern active: cancelling steady fan/hum on live audio and Clean noise.'
+        : 'Noise pattern saved. Tick above to cancel it live, or use Clean noise on saved videos.';
+    } else {
+      e.noiseProfileStatus.textContent = 'Stay quiet for 2.5s and click Sample noise to capture fan, AC, or hum.';
+    }
   };
 
   SettingsPanel.prototype.syncPrompter = function () {
@@ -195,7 +245,6 @@
       (actual ? ' (' + size.width + '×' + size.height + ')' : '') + '. Simple screens and still shots use much less.';
   };
 
-  // Fills the device pickers from Sources.enumerate().
   SettingsPanel.prototype.setDevices = function (list) {
     var e = this.els;
     e.permissionHint.hidden = list.labelled || !list.any;
@@ -224,7 +273,6 @@
     this.syncDevices();
   };
 
-  // Shows the saved choices; a device that is no longer present shows as Default.
   SettingsPanel.prototype.syncDevices = function () {
     var e = this.els;
     e.videoSource.value = S.videoDeviceId;
@@ -234,21 +282,21 @@
     e.mirrorCamera.checked = !!S.mirror;
   };
 
-  // Settings that cannot change while recording (or while a source starts).
-  SettingsPanel.prototype.lock = function (locked, micGainLocked) {
+  SettingsPanel.prototype.lock = function (locked, micGainLocked, sysGainLocked) {
     var e = this.els;
     [e.videoSource, e.audioSource, e.resolution, e.fps, e.quality, e.aspect, e.videoFormat, e.audioFormat,
       e.noiseSuppression, e.echoCancellation, e.autoGainControl, e.systemAudio].forEach(function (el) {
       el.disabled = locked;
     });
     e.micGain.disabled = !!micGainLocked;
+    e.systemGain.disabled = !!sysGainLocked;
+    e.sampleNoiseBtn.disabled = locked;
   };
 
   SettingsPanel.prototype.openPrompterEditor = function () {
     var e = this.els;
     e.prompterSettings.open = true;
     e.prompterScript.focus();
-    e.prompterSettings.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   };
 
   AVR.SettingsPanel = SettingsPanel;

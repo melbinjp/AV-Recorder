@@ -191,6 +191,12 @@
             <button type="button" class="btn btn-secondary" id="shareBtn" hidden>
               <svg class="icon" aria-hidden="true"><use href="#i-share-network"></use></svg> Share
             </button>
+            <button type="button" class="btn btn-secondary" id="sampleClipNoiseBtn" title="Seek to a quiet moment where background noise plays, then click to learn that noise pattern">
+              <svg class="icon" aria-hidden="true"><use href="#i-microphone"></use></svg> Sample noise
+            </button>
+            <button type="button" class="btn btn-secondary" id="cleanAudioBtn" title="Remove background noise pattern without re-encoding video">
+              <svg class="icon" aria-hidden="true"><use href="#i-waveform"></use></svg> Clean noise
+            </button>
             <button type="button" class="btn btn-secondary" id="frameBtn" title="Save the current frame as an image, e.g. for a thumbnail">
               <svg class="icon" aria-hidden="true"><use href="#i-image"></use></svg> Save frame
             </button>
@@ -279,14 +285,32 @@
           </div>
         </details>
 
-        <details class="setting-group">
-          <summary><svg class="icon" aria-hidden="true"><use href="#i-waveform"></use></svg> Audio</summary>
+        <details class="setting-group" open>
+          <summary><svg class="icon" aria-hidden="true"><use href="#i-waveform"></use></svg> Audio mixer &amp; noise clean</summary>
           <div class="setting-body">
             <div class="field">
               <label for="micGain">Microphone volume <output id="micGainValue" for="micGain">100%</output></label>
               <input type="range" id="micGain" min="0" max="300" step="5" value="100">
             </div>
-            <label class="check"><input type="checkbox" id="noiseSuppression"> Reduce background noise</label>
+            <div class="field" data-modes="screen screencam">
+              <label for="systemGain">System / tab volume <output id="systemGainValue" for="systemGain">100%</output></label>
+              <input type="range" id="systemGain" min="0" max="300" step="5" value="100">
+            </div>
+            <div class="noise-box">
+              <label class="check"><input type="checkbox" id="patternDenoise"> Cancel sampled noise pattern</label>
+              <div class="field">
+                <label for="denoiseStrength">Cancellation strength <output id="denoiseStrengthValue" for="denoiseStrength">75%</output></label>
+                <input type="range" id="denoiseStrength" min="0" max="100" step="5" value="75">
+              </div>
+              <div class="noise-actions">
+                <button type="button" class="btn btn-sm btn-secondary" id="sampleNoiseBtn">
+                  <svg class="icon" aria-hidden="true"><use href="#i-waveform"></use></svg> Sample noise (2.5s)
+                </button>
+                <button type="button" class="btn btn-sm btn-ghost" id="clearNoiseBtn" hidden>Clear</button>
+              </div>
+              <p class="hint" id="noiseProfileStatus"></p>
+            </div>
+            <label class="check"><input type="checkbox" id="noiseSuppression"> Browser voice noise filter</label>
             <label class="check"><input type="checkbox" id="echoCancellation"> Echo cancellation <span class="hint-inline">(turn off with headphones)</span></label>
             <label class="check"><input type="checkbox" id="autoGainControl"> Automatic volume</label>
             <div class="field" data-modes="audio">
@@ -380,6 +404,10 @@
         <h2 id="libraryTitle"><svg class="icon" aria-hidden="true"><use href="#i-folder-simple"></use></svg> Your recordings</h2>
         <div class="library-tools">
           <div class="library-storage" id="libraryStorage" hidden></div>
+          <input type="file" id="importMediaInput" accept="video/*,audio/*" hidden>
+          <button type="button" class="btn btn-sm btn-secondary" id="importCleanBtn" title="Pick a recorded video or audio file from your device and remove background noise">
+            <svg class="icon" aria-hidden="true"><use href="#i-waveform"></use></svg> Clean a video…
+          </button>
           <button type="button" class="btn btn-sm btn-ghost btn-danger-ghost" id="clearLibraryBtn" hidden>Delete all</button>
         </div>
       </div>
@@ -487,6 +515,7 @@
   <script src="js/formats.js"></script>
   <script src="js/webm-duration.js"></script>
   <script src="js/wav.js"></script>
+  <script src="js/audio-dsp.js"></script>
   <script src="js/audio-engine.js"></script>
   <script src="js/compositor.js"></script>
   <script src="js/session.js"></script>

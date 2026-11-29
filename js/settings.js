@@ -19,6 +19,9 @@
     aspect: 'auto', // camera only: auto | 16:9 | 9:16 | 1:1
     systemAudio: true,
     micGain: 1,
+    systemGain: 1,
+    patternDenoise: false,
+    denoiseStrength: 75, // 0..100%
     noiseSuppression: true,
     echoCancellation: true,
     autoGainControl: true,
@@ -68,7 +71,12 @@
   }
 
   var settings = load();
-  settings.micGain = Math.min(3, Math.max(0, Number(settings.micGain) || 1));
+  settings.micGain = Math.min(3, Math.max(0, Number(settings.micGain)));
+  if (isNaN(settings.micGain)) settings.micGain = 1;
+  settings.systemGain = Math.min(3, Math.max(0, Number(settings.systemGain)));
+  if (isNaN(settings.systemGain)) settings.systemGain = 1;
+  settings.denoiseStrength = Math.min(100, Math.max(0, Number(settings.denoiseStrength)));
+  if (isNaN(settings.denoiseStrength)) settings.denoiseStrength = 75;
   settings.prompter.speed = Math.min(10, Math.max(1, Number(settings.prompter.speed) || 3));
   settings.prompter.fontSize = Math.min(72, Math.max(16, Number(settings.prompter.fontSize) || 32));
   settings.bubble.x = Math.min(1, Math.max(0, Number(settings.bubble.x)));

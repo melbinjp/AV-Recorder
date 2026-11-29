@@ -30,6 +30,7 @@ var SHELL = [
   'js/formats.js',
   'js/webm-duration.js',
   'js/wav.js',
+  'js/audio-dsp.js',
   'js/audio-engine.js',
   'js/compositor.js',
   'js/session.js',

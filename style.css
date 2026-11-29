@@ -6,8 +6,8 @@
 
 :root {
   --bg: #0b1120;
-  --surface: rgba(20, 29, 48, 0.78);
-  --surface-2: rgba(10, 16, 32, 0.72);
+  --surface: rgba(18, 27, 46, 0.96);
+  --surface-2: rgba(10, 16, 32, 0.88);
   --surface-3: rgba(255, 255, 255, 0.06);
   --surface-hover: rgba(255, 255, 255, 0.1);
   --border: rgba(255, 255, 255, 0.09);
@@ -365,8 +365,6 @@ button {
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow);
-  -webkit-backdrop-filter: blur(18px);
-  backdrop-filter: blur(18px);
 }
 
 .studio {
@@ -2064,6 +2062,23 @@ body.screen-live .studio {
   .rec-dot {
     animation: none !important;
   }
+}
+
+.noise-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border);
+}
+
+.noise-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
 
 /* WeCanUseAI shared site footer.

@@ -74,6 +74,7 @@
     this.installPrompt = null;
     this.warnedNoSystemAudio = false;
     this.warnedFullScreen = false;
+    this.samplingNoise = false;
     this.take = null; // {baseName, part, startedAt}: parts of one take share a name
     this.space = { checkedAt: 0, free: 0, minutesLeft: null, warned: false };
     this.els = this.collectElements();
@@ -92,8 +93,14 @@
       floatFill: this.els.floatMeterFill,
       viz: this.els.audioViz,
     }, {
-      gain: function () { return self.sources.get('mic') ? S.micGain : 1; },
-      muted: function () { return self.muted && !!self.sources.get('mic'); },
+      gain: function () {
+        if (self.mixer) return 1;
+        return self.sources.get('mic') ? S.micGain : S.systemGain;
+      },
+      muted: function () {
+        if (self.mixer) return self.muted && !self.sources.track('screen', 'audio');
+        return self.muted && !!self.sources.get('mic');
+      },
       recording: function () { return self.state === 'recording'; },
       floatingWindow: function () { return self.floating.isOpen() ? self.floating.win : null; },
     });
@@ -105,11 +112,33 @@
       newRecording: function () { self.newRecording(); },
       loaded: function () { self.updateStageAspect(); },
       flash: function () { self.flash(); },
+      noiseSampled: function () { self.panel.updateNoiseProfileStatus(); },
+      cleaned: function (info, blob) {
+        self.library.refresh();
+        self.showReview(info, blob);
+        self.review.play();
+      },
     });
     this.library = new AVR.Library($('#library'), {
       onPlay: this.openFromLibrary.bind(this),
       onDeleted: function (id) { if (self.review.item && self.review.item.id === id) self.newRecording(false); },
       onRenamed: function (id, name) { self.review.rename(id, name); },
+      onCleaned: function (rec, blob, saved) {
+        if (LIVE_STATES[self.state] || self.state === 'starting') return;
+        self.startToken++;
+        self.releaseAll();
+        self.showReview({
+          id: rec.id,
+          name: rec.name,
+          ext: rec.ext,
+          kind: rec.kind,
+          mode: rec.mode,
+          durationMs: rec.durationMs,
+          saved: saved !== false,
+        }, blob);
+        self.els.stage.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        self.review.play();
+      },
     });
     this.panel = new AVR.SettingsPanel(this.prompter, {
       videoChanged: function () { self.onVideoSettingChanged(); },
@@ -123,6 +152,15 @@
         }
       },
       micGainChanged: function (gain) { if (self.mixer) self.mixer.setMicGain(gain); },
+      systemGainChanged: function (gain) { if (self.mixer) self.mixer.setSystemGain(gain); },
+      denoiseChanged: function (enabled, strength) {
+        if (enabled && AVR.dsp && !AVR.dsp.hasProfile()) {
+          AVR.toast('Click "Sample noise (2.5s)" while quiet so the recorder learns your fan or hum pattern.', 'info', { timeout: 6000 });
+        }
+        if (self.mixer) self.mixer.setDenoise(enabled, strength);
+      },
+      sampleNoiseRequested: function () { self.sampleLiveNoise(); },
+      clearNoiseRequested: function () { self.clearNoiseProfile(); },
       bubbleChanged: function () { if (self.compositor) self.compositor.draw(); },
       prompterVisibilityChanged: function (visible) { self.setPrompterVisible(visible); },
       outputSize: function () { return self.outputSize(); },
@@ -294,9 +332,10 @@
     var self = this;
     document.addEventListener('keydown', function (ev) { self.onKey(ev); });
 
-    // First interaction unlocks audio (autoplay policies).
+    // First interaction unlocks audio and pre-loads the AudioWorklet module.
     var unlock = function () {
       self.engine.resume();
+      self.engine.ensureWorklet();
       document.removeEventListener('pointerdown', unlock, true);
       document.removeEventListener('keydown', unlock, true);
     };
@@ -834,11 +873,16 @@
       var st = camTrack && camTrack.getSettings ? camTrack.getSettings() : {};
       var actual = st.width && st.height ? st.width / st.height : 0;
       if (target && (!actual || Math.abs(actual - target) / target > 0.02)) {
-        var camVideo = this.sourceVideo('cam');
-        waitFor = AVR.waitForVideo(camVideo).then(function () {
-          var crop = AVR.Compositor.cropSize(camVideo.videoWidth || 1280, camVideo.videoHeight || 720, target, size.long);
-          self.makeCompositor({ width: crop.width, height: crop.height, layout: 'fill', main: camVideo });
-        });
+        if (AVR.Compositor.canRunOffThread() && st.width && st.height) {
+          var fastCrop = AVR.Compositor.cropSize(st.width, st.height, target, size.long);
+          this.makeCompositor({ width: fastCrop.width, height: fastCrop.height, layout: 'fill', mainTrack: camTrack });
+        } else {
+          var camVideo = this.sourceVideo('cam');
+          waitFor = AVR.waitForVideo(camVideo).then(function () {
+            var crop = AVR.Compositor.cropSize(camVideo.videoWidth || 1280, camVideo.videoHeight || 720, target, size.long);
+            self.makeCompositor({ width: crop.width, height: crop.height, layout: 'fill', main: camVideo, mainTrack: camTrack });
+          });
+        }
       } else {
         e.previewVideo.srcObject = src.get('cam');
         e.previewVideo.hidden = false;
@@ -846,12 +890,34 @@
         waitFor = AVR.waitForVideo(e.previewVideo);
       }
     } else if (mode === 'screencam' && src.get('screen') && src.get('cam')) {
-      var screenVideo = this.sourceVideo('screen');
-      var camVid = this.sourceVideo('cam');
-      waitFor = Promise.all([AVR.waitForVideo(screenVideo), AVR.waitForVideo(camVid, 3000)]).then(function () {
-        var fit = AVR.Compositor.fitSize(screenVideo.videoWidth || 1920, screenVideo.videoHeight || 1080, size.long);
-        self.makeCompositor({ width: fit.width, height: fit.height, layout: 'bubble', main: screenVideo, camera: camVid });
-      });
+      var scrTrack = src.track('screen', 'video');
+      var cmTrack = src.track('cam', 'video');
+      var scrSt = scrTrack && scrTrack.getSettings ? scrTrack.getSettings() : {};
+      if (AVR.Compositor.canRunOffThread() && scrSt.width && scrSt.height) {
+        var fastFit = AVR.Compositor.fitSize(scrSt.width, scrSt.height, size.long);
+        this.makeCompositor({
+          width: fastFit.width,
+          height: fastFit.height,
+          layout: 'bubble',
+          mainTrack: scrTrack,
+          camTrack: cmTrack,
+        });
+      } else {
+        var screenVideo = this.sourceVideo('screen');
+        var camVid = this.sourceVideo('cam');
+        waitFor = Promise.all([AVR.waitForVideo(screenVideo), AVR.waitForVideo(camVid, 3000)]).then(function () {
+          var fit = AVR.Compositor.fitSize(screenVideo.videoWidth || 1920, screenVideo.videoHeight || 1080, size.long);
+          self.makeCompositor({
+            width: fit.width,
+            height: fit.height,
+            layout: 'bubble',
+            main: screenVideo,
+            camera: camVid,
+            mainTrack: scrTrack,
+            camTrack: cmTrack,
+          });
+        });
+      }
     } else if (MODES[mode].screen && src.get('screen')) {
       e.previewVideo.srcObject = new MediaStream(src.get('screen').getVideoTracks());
       e.previewVideo.hidden = false;
@@ -882,6 +948,8 @@
       layout: opts.layout,
       main: opts.main,
       camera: opts.camera,
+      mainTrack: opts.mainTrack,
+      camTrack: opts.camTrack,
       bubble: S.bubble,
       mirror: S.mirror,
     });
@@ -1069,16 +1137,81 @@
     var mic = src.track('mic');
     var sys = src.track('screen', 'audio');
     var audio = null;
-    // Mix only when needed: two sources, or a volume change. A plain
-    // microphone track is the most reliable thing to hand the recorder.
-    if ((mic && sys) || (mic && Math.abs(S.micGain - 1) > 0.01)) {
-      this.mixer = this.engine.mixer({ mic: mic, system: sys, micGain: S.micGain });
-      if (this.mixer) audio = this.mixer.track;
-      else if (sys && mic) AVR.toast('Could not mix computer sound with your microphone; recording the microphone only.', 'warning');
+    // Always wire the Web Audio mixer when mic or system sound is present so
+    // mic volume, system volume, and pattern noise cancellation work live
+    // mid-recording without restarting the stream.
+    if (mic || sys) {
+      this.disposeMixer();
+      this.mixer = this.engine.mixer({
+        mic: mic,
+        system: sys,
+        micGain: S.micGain,
+        systemGain: S.systemGain,
+        muted: this.muted,
+        denoiseEnabled: S.patternDenoise,
+        denoiseStrength: S.denoiseStrength / 100,
+        noiseProfile: AVR.dsp && AVR.dsp.getProfile(),
+      });
+      if (this.mixer) {
+        audio = this.mixer.track;
+        this.meterView.attach(this.engine.meter(this.mixer.bus));
+      } else if (sys && mic) {
+        AVR.toast('Could not mix computer sound with your microphone; recording the microphone only.', 'warning');
+      }
     }
     if (!audio) audio = mic || sys;
     if (audio) tracks.push(audio);
     return new MediaStream(tracks);
+  };
+
+  App.prototype.sampleLiveNoise = function () {
+    var self = this;
+    if (this.samplingNoise || LIVE_STATES[this.state]) return;
+    if (!this.sources.wantsMic()) {
+      AVR.toast('Select a microphone in Sources first.', 'warning');
+      return;
+    }
+    this.engine.resume();
+    var existingMic = this.sources.track('mic');
+    var tempStream = null;
+    var ready = existingMic
+      ? Promise.resolve(existingMic)
+      : this.sources.getMic().then(function (s) {
+          tempStream = s;
+          return AVR.Sources.firstTrack(s, 'audio');
+        });
+
+    this.samplingNoise = true;
+    this.panel.updateNoiseProfileStatus(true);
+    ready.then(function (track) {
+      return self.engine.sampleTrackNoise(track, 2.4);
+    }).then(function (prof) {
+      S.patternDenoise = true;
+      AVR.saveSettings();
+      if (self.mixer) {
+        self.mixer.setNoiseProfile(prof);
+        self.mixer.setDenoise(true, S.denoiseStrength / 100);
+      }
+      AVR.toast('Room noise pattern captured and active.', 'success');
+    }).catch(function (err) {
+      AVR.toast((err && err.message) || 'Could not sample room noise.', 'error');
+    }).then(function () {
+      if (tempStream) stopStream(tempStream);
+      self.samplingNoise = false;
+      self.panel.updateNoiseProfileStatus(false);
+    });
+  };
+
+  App.prototype.clearNoiseProfile = function () {
+    if (AVR.dsp) AVR.dsp.clearProfile();
+    S.patternDenoise = false;
+    AVR.saveSettings();
+    if (this.mixer) {
+      this.mixer.setNoiseProfile(null);
+      this.mixer.setDenoise(false, S.denoiseStrength / 100);
+    }
+    this.panel.updateNoiseProfileStatus(false);
+    AVR.toast('Saved noise pattern cleared.', 'info');
   };
 
   // opts.nextPart: continue the current take as its next part (after a
@@ -1259,6 +1392,7 @@
     }
     this.muted = !this.muted;
     mic.enabled = !this.muted;
+    if (this.mixer) this.mixer.setMicMuted(this.muted);
     this.render();
     AVR.toast(this.muted ? 'Microphone muted' : 'Microphone on', this.muted ? 'warning' : 'success', { timeout: 1800 });
   };
@@ -1574,7 +1708,12 @@
     e.popoutBtn.classList.toggle('active', this.floating.isOpen());
 
     // Settings that cannot change mid-recording
-    this.panel.lock(live || st === 'countdown' || st === 'saving' || st === 'starting', live && !this.mixer);
+    var hasSysAudio = !!this.sources.track('screen', 'audio');
+    this.panel.lock(
+      live || st === 'countdown' || st === 'saving' || st === 'starting',
+      live && (!this.mixer || !hasMic),
+      live && (!this.mixer || !hasSysAudio)
+    );
     var lockModes = live || st === 'countdown' || st === 'saving';
     $$('.mode-tab').forEach(function (tab) { tab.classList.toggle('locked', lockModes); });
 

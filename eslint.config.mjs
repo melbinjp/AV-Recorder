@@ -6,7 +6,7 @@
 // Run: cd tests && npm run lint
 
 const browser = [
-  'window', 'self', 'document', 'navigator', 'location', 'console', 'performance', 'screen',
+  'window', 'self', 'globalThis', 'document', 'navigator', 'location', 'console', 'performance', 'screen',
   'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'requestAnimationFrame', 'cancelAnimationFrame',
   'URL', 'URLSearchParams', 'Blob', 'File', 'FileReader', 'Response', 'Request', 'fetch', 'Event',
   'MediaStream', 'MediaRecorder', 'Worker', 'indexedDB', 'IDBKeyRange', 'caches',
