@@ -128,13 +128,6 @@
       videoChanged: function () { self.onVideoSettingChanged(); },
       qualityChanged: function () {},
       deviceChanged: function (kind) { self.restartSource(kind); },
-      micProcessingChanged: function () { self.restartSource('mic'); },
-      mirrorChanged: function () { self.applyMirror(); },
-      systemAudioChanged: function () {
-        if (self.sources.get('screen') && self.state === 'preview') {
-          AVR.toast('This applies the next time you choose what to share.', 'info');
-        }
-      },
       micGainChanged: function (gain) { if (self.mixer) self.mixer.setMicGain(gain); },
       systemGainChanged: function (gain) { if (self.mixer) self.mixer.setSystemGain(gain); },
       bubbleChanged: function () { if (self.compositor) self.compositor.draw(); },
@@ -150,7 +143,7 @@
       'placeholderText', 'previewBtn', 'placeholderNote', 'stageBusy', 'busyText', 'countdownOverlay', 'stageFlash',
       'recBadge', 'recBadgeLabel', 'recBadgeTime', 'stageChip', 'stageHint', 'meterRow', 'meterFill', 'meterPeak',
       'meterDb', 'meter', 'meterIcon', 'recSize', 'muteBtn', 'flipBtn', 'reshareBtn', 'camToggleBtn', 'recordBtn', 'pauseBtn',
-      'snapshotBtn', 'prompterBtn', 'prompterFloatBtn', 'popoutBtn', 'controlBar', 'reviewBar', 'helpBtn', 'helpDialog', 'installBtn',
+      'prompterBtn', 'popoutBtn', 'controlBar', 'reviewBar', 'helpBtn', 'helpDialog', 'installBtn',
       'offlinePill', 'floatPanel', 'floatTime', 'floatStatus', 'floatMeterFill', 'floatPrompterSlot', 'sourceHost',
     ];
     var els = {};

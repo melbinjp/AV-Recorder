@@ -12,9 +12,10 @@
     audioDeviceId: '', // '' = system default, 'none' = no microphone
     facingMode: 'user',
     mirror: true,
-    resolution: '1080', // 720 | 1080 | 1440 | 2160
+    resolution: '1080', // 720 | 1080 | 1440 | 2160, set by `preset`
     fps: 30,
-    quality: 'high', // standard | high | max
+    quality: 'high', // standard | high | max, set by `preset`
+    preset: 'standard', // smooth | standard | sharp: the one video control
     videoFormat: 'auto',
     audioFormat: 'auto',
     aspect: 'auto', // camera only: auto | 16:9 | 9:16 | 1:1
@@ -38,9 +39,26 @@
     resolution: ['720', '1080', '1440', '2160'],
     fps: [24, 30, 60],
     quality: ['standard', 'high', 'max'],
+    preset: ['smooth', 'standard', 'sharp'],
     aspect: ['auto', '16:9', '9:16', '1:1'],
     countdown: [0, 3, 5, 10],
   };
+
+  // One choice sets size, frame rate and bitrate together. 30 fps in every
+  // preset: it records smoothly on every device, and the heavier settings are
+  // what made recordings stutter on slower machines.
+  var PRESETS = {
+    smooth: { resolution: '720', fps: 30, quality: 'standard' },
+    standard: { resolution: '1080', fps: 30, quality: 'high' },
+    sharp: { resolution: '1440', fps: 30, quality: 'high' },
+  };
+
+  function applyPreset(s) {
+    var p = PRESETS[s.preset] || PRESETS.standard;
+    s.resolution = p.resolution;
+    s.fps = p.fps;
+    s.quality = p.quality;
+  }
 
   function clone(v) { return JSON.parse(JSON.stringify(v)); }
 
@@ -58,6 +76,12 @@
         out[key] = val;
       }
     });
+    return out;
+  }
+
+  // Runs once on the top-level object, after merge().
+  function migrate(out, saved) {
+    saved = saved && typeof saved === 'object' ? saved : {};
     // 2.2.0 and 2.2.1 turned the browser's noise suppression and automatic
     // volume off and removed the controls. Turn them back on once, so quiet
     // microphones are audible again.
@@ -66,13 +90,23 @@
       out.noiseSuppression = true;
       out.autoGainControl = true;
     }
+    // Settings saved before the single preset existed: pick the nearest one.
+    // A first visit on a computer with 4 or fewer cores starts on Smooth.
+    if (!saved.preset) {
+      var cores = window.navigator && window.navigator.hardwareConcurrency;
+      out.preset = saved.resolution === '720' ? 'smooth'
+        : (saved.resolution === '1440' || saved.resolution === '2160') ? 'sharp'
+        : (!saved.resolution && cores && cores <= 4) ? 'smooth' : 'standard';
+    }
+    applyPreset(out);
     return out;
   }
 
   function load() {
     try {
       var raw = window.localStorage.getItem(KEY);
-      return merge(DEFAULTS, raw ? JSON.parse(raw) : null);
+      var saved = raw ? JSON.parse(raw) : null;
+      return migrate(merge(DEFAULTS, saved), saved);
     } catch (e) {
       return clone(DEFAULTS);
     }
@@ -101,5 +135,6 @@
 
   AVR.settings = settings;
   AVR.saveSettings = save;
+  AVR.applyPreset = applyPreset;
   AVR.settingsDefaults = DEFAULTS;
 })(window.AVR = window.AVR || {});

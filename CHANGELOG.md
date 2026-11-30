@@ -2,6 +2,12 @@
 
 Each release bumps the version in `js/version.js` and adds a section here. A test fails if they disagree.
 
+## 2.3.0 (2026-11-30)
+
+**Simplified**
+- The settings panel is much shorter. Video quality is one choice: Smooth (720p), Standard (1080p, recommended) or Sharp (1440p), all at 30 fps. It replaces separate resolution, frame rate, quality and file format controls. Settings saved by an older version map to the nearest choice, and a first visit on a computer with 4 or fewer cores starts on Smooth.
+- Now automatic, with no control: the file format (MP4 where the browser can), recording computer sound when it is shared, camera mirroring, the countdown beep, the teleprompter starting to scroll when you record, and the floating controls opening for screen recordings.
+- Removed: the Save frame button on the control bar (use Save thumbnail after recording, or press S), the duplicate float button on the teleprompter toolbar, the bubble shape and corner pickers (drag the bubble instead), and the teleprompter speed, size, mirror and show checkboxes in the sidebar (the teleprompter toolbar has them).
 ## 2.2.2 (2026-11-30)
 
 **Fixed**

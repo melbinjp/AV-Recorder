@@ -134,9 +134,6 @@
               <button type="button" data-prompter="edit" aria-label="Edit script" title="Edit script">
                 <svg class="icon" aria-hidden="true"><use href="#i-pencil-simple"></use></svg>
               </button>
-              <button type="button" data-prompter="float" id="prompterFloatBtn" aria-label="Float teleprompter on top of other windows" title="Float teleprompter on top of other windows" hidden>
-                <svg class="icon" aria-hidden="true"><use href="#i-picture-in-picture"></use></svg>
-              </button>
               <button type="button" data-prompter="close" aria-label="Hide teleprompter" title="Hide">
                 <svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg>
               </button>
@@ -175,9 +172,6 @@
             </button>
             <button type="button" class="ctl" id="camToggleBtn" aria-pressed="false" title="Hide or show camera bubble (C)" hidden>
               <svg class="icon" aria-hidden="true"><use href="#i-camera-slash"></use></svg><span class="ctl-label">Hide camera</span>
-            </button>
-            <button type="button" class="ctl" id="snapshotBtn" title="Save the current frame as a PNG image (S)" disabled>
-              <svg class="icon" aria-hidden="true"><use href="#i-image"></use></svg><span class="ctl-label">Save frame</span>
             </button>
             <button type="button" class="ctl" id="prompterBtn" aria-pressed="false" title="Show or hide scrolling script (T)">
               <svg class="icon" aria-hidden="true"><use href="#i-scroll"></use></svg><span class="ctl-label">Teleprompter</span>
@@ -228,13 +222,6 @@
               <label for="audioSource">Microphone</label>
               <select id="audioSource"><option value="">Default microphone</option></select>
             </div>
-            <label class="check" data-modes="camera screencam">
-              <input type="checkbox" id="mirrorCamera"> Mirror my camera (selfie view)
-            </label>
-            <label class="check" data-modes="screen screencam">
-              <input type="checkbox" id="systemAudio"> Record tab or system sound
-            </label>
-            <p class="hint" data-modes="screen screencam" id="systemAudioHint"></p>
             <p class="hint" id="permissionHint" hidden>Device names appear after you allow camera or microphone access.</p>
           </div>
         </details>
@@ -242,68 +229,39 @@
         <details class="setting-group" data-modes="camera screen screencam">
           <summary><svg class="icon" aria-hidden="true"><use href="#i-film-strip"></use></svg> Video quality</summary>
           <div class="setting-body">
-            <div class="field-row">
-              <div class="field">
-                <label for="resolution">Resolution</label>
-                <select id="resolution">
-                  <option value="720">720p HD</option>
-                  <option value="1080">1080p Full HD</option>
-                  <option value="1440">1440p 2K</option>
-                  <option value="2160">2160p 4K</option>
-                </select>
-              </div>
-              <div class="field">
-                <label for="fps">Frame rate</label>
-                <select id="fps">
-                  <option value="24">24 fps (film)</option>
-                  <option value="30">30 fps</option>
-                  <option value="60">60 fps (smooth)</option>
-                </select>
-              </div>
-            </div>
-            <div class="field-row">
-              <div class="field">
-                <label for="quality">Quality</label>
-                <select id="quality">
-                  <option value="standard">Standard (smaller files)</option>
-                  <option value="high">High (YouTube recommended)</option>
-                  <option value="max">Maximum</option>
-                </select>
-              </div>
-              <div class="field" data-modes="camera">
-                <label for="aspect">Shape</label>
-                <select id="aspect">
-                  <option value="auto">As the camera sees it</option>
-                  <option value="16:9">16:9 Landscape</option>
-                  <option value="9:16">9:16 Vertical (Shorts, Reels)</option>
-                  <option value="1:1">1:1 Square</option>
-                </select>
-              </div>
-            </div>
             <div class="field">
-              <label for="videoFormat">File format</label>
-              <select id="videoFormat"></select>
+              <label for="videoPreset">Quality</label>
+              <select id="videoPreset">
+                <option value="smooth">Smooth: 720p, lightest on the computer</option>
+                <option value="standard">Standard: 1080p (recommended)</option>
+                <option value="sharp">Sharp: 1440p, larger files</option>
+              </select>
+            </div>
+            <div class="field" data-modes="camera">
+              <label for="aspect">Shape</label>
+              <select id="aspect">
+                <option value="auto">As the camera sees it</option>
+                <option value="16:9">16:9 Landscape</option>
+                <option value="9:16">9:16 Vertical (Shorts, Reels)</option>
+                <option value="1:1">1:1 Square</option>
+              </select>
             </div>
             <p class="hint" id="qualityHint"></p>
           </div>
         </details>
 
         <details class="setting-group" open>
-          <summary><svg class="icon" aria-hidden="true"><use href="#i-waveform"></use></svg> Audio mixer</summary>
+          <summary><svg class="icon" aria-hidden="true"><use href="#i-waveform"></use></svg> Volume</summary>
           <div class="setting-body">
             <div class="field">
-              <label for="micGain">Microphone volume <output id="micGainValue" for="micGain">100%</output></label>
+              <label for="micGain">Microphone <output id="micGainValue" for="micGain">100%</output></label>
               <input type="range" id="micGain" min="0" max="300" step="5" value="100">
             </div>
             <div class="field" data-modes="screen screencam">
-              <label for="systemGain">System / tab volume <output id="systemGainValue" for="systemGain">100%</output></label>
+              <label for="systemGain">Computer sound <output id="systemGainValue" for="systemGain">100%</output></label>
               <input type="range" id="systemGain" min="0" max="300" step="5" value="100">
             </div>
-            <p class="hint">Set volumes before you record. To remove background hum and clicks, use <strong>Clean background noise</strong> after recording; your original stays untouched.</p>
-            <div class="field" data-modes="audio">
-              <label for="audioFormat">File format</label>
-              <select id="audioFormat"></select>
-            </div>
+            <p class="hint">To remove hum and clicks, use <strong>Clean background noise</strong> after recording. Your original stays untouched.</p>
           </div>
         </details>
 
@@ -317,46 +275,19 @@
                 <button type="button" role="radio" data-value="m">Medium</button>
                 <button type="button" role="radio" data-value="l">Large</button>
               </div>
-            </div>
-            <div class="field">
-              <span class="field-label" id="bubbleShapeLabel">Shape</span>
-              <div class="segmented" role="radiogroup" aria-labelledby="bubbleShapeLabel" data-setting="bubble.shape">
-                <button type="button" role="radio" data-value="circle">Circle</button>
-                <button type="button" role="radio" data-value="rounded">Rounded</button>
-                <button type="button" role="radio" data-value="rect">Wide</button>
-              </div>
-            </div>
-            <div class="field">
-              <span class="field-label" id="bubblePosLabel">Position</span>
-              <div class="corner-picker" role="group" aria-labelledby="bubblePosLabel">
-                <button type="button" data-corner="0,0" aria-label="Top left"></button>
-                <button type="button" data-corner="1,0" aria-label="Top right"></button>
-                <button type="button" data-corner="0,1" aria-label="Bottom left"></button>
-                <button type="button" data-corner="1,1" aria-label="Bottom right"></button>
-              </div>
-              <p class="hint">Or drag the bubble in the preview.</p>
+              <p class="hint">Drag the bubble in the preview to move it.</p>
             </div>
           </div>
         </details>
 
         <details class="setting-group" id="prompterSettings">
-          <summary><svg class="icon" aria-hidden="true"><use href="#i-scroll"></use></svg> Teleprompter</summary>
+          <summary><svg class="icon" aria-hidden="true"><use href="#i-scroll"></use></svg> Teleprompter script</summary>
           <div class="setting-body">
-            <label class="check"><input type="checkbox" id="prompterVisible"> Show teleprompter</label>
             <div class="field">
               <label for="prompterScript">Script</label>
               <textarea id="prompterScript" rows="6" placeholder="Paste your script here. It scrolls on screen while you record and is never part of the video."></textarea>
             </div>
-            <div class="field">
-              <label for="prompterSpeed">Scroll speed <output id="prompterSpeedValue" for="prompterSpeed">3</output></label>
-              <input type="range" id="prompterSpeed" min="1" max="10" step="1">
-            </div>
-            <div class="field">
-              <label for="prompterSize">Text size <output id="prompterSizeValue" for="prompterSize">32px</output></label>
-              <input type="range" id="prompterSize" min="16" max="72" step="2">
-            </div>
-            <label class="check"><input type="checkbox" id="prompterAutoStart"> Start scrolling when recording starts</label>
-            <label class="check"><input type="checkbox" id="prompterMirror"> Mirror text (for prompter glass)</label>
+            <p class="hint">Turn the teleprompter on with the Teleprompter button. Speed and text size are on its toolbar. It starts scrolling when you record.</p>
           </div>
         </details>
 
@@ -372,7 +303,6 @@
                 <option value="10">10 seconds</option>
               </select>
             </div>
-            <label class="check"><input type="checkbox" id="countdownBeep"> Beep during the countdown</label>
           </div>
         </details>
 
@@ -457,7 +387,7 @@
         <li><strong>Your work is safe.</strong> Recordings are written to this device every second. If the browser crashes or the tab closes, reopen this page and the recording will be in <em>Your recordings</em>.</li>
         <li><strong>Recording the screen</strong> works in Chrome, Edge, Firefox and Safari on computers. Phones and tablets don't allow it in a browser, so use your phone's built-in screen recorder instead.</li>
         <li><strong>Sound from your computer:</strong> Chrome and Edge can record a tab's sound (and the whole system's on Windows and ChromeOS). Tick <em>Share audio</em> in the sharing dialog. Firefox and Safari record only your microphone.</li>
-        <li><strong>While recording another window,</strong> use <em>Pop out</em> (Chrome and Edge) to keep the timer, pause and stop buttons, and your teleprompter, floating on top.</li>
+        <li><strong>While recording another window,</strong> the timer, pause and stop buttons, and your teleprompter float on top by themselves (Chrome and Edge). <em>Float controls</em> opens or docks that window.</li>
         <li><strong>File formats:</strong> MP4 opens in every editor and phone. When your browser can only make WebM, YouTube still accepts it directly.</li>
         <li><strong>On iPhone and iPad,</strong> keep the app open while recording. iOS pauses the camera when you switch apps, so the recording pauses too and resumes when you come back. Use <em>Share</em> → <em>Save Video</em> to put it in Photos.</li>
         <li><strong>Install it</strong> for one-tap access that also works offline: use <em>Install app</em>, or on iPhone <em>Share</em> → <em>Add to Home Screen</em>.</li>

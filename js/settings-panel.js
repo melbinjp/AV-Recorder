@@ -1,5 +1,6 @@
-// The settings sidebar: binds only the essential user controls to AVR.settings
-// while voice protection, click removal, and floating behavior run automatically.
+// The settings sidebar. It holds only controls that change the result in a way
+// people notice: devices, one video quality choice, two volumes, the bubble
+// size, the script and the countdown. Everything else is automatic.
 (function (AVR) {
   'use strict';
 
@@ -7,23 +8,22 @@
   var S = AVR.settings;
   var P = AVR.platform;
 
+  // handlers: videoChanged(), deviceChanged(kind), micGainChanged(gain),
+  //   systemGainChanged(gain), bubbleChanged(), prompterVisibilityChanged(visible),
+  //   qualityChanged(), outputSize() -> {width, height} | null
   function SettingsPanel(prompter, handlers) {
     this.prompter = prompter;
     this.h = handlers;
     var ids = [
-      'videoSource', 'audioSource', 'mirrorCamera', 'systemAudio', 'systemAudioHint', 'permissionHint',
-      'resolution', 'fps', 'quality', 'aspect', 'videoFormat', 'audioFormat', 'qualityHint',
+      'videoSource', 'audioSource', 'permissionHint',
+      'videoPreset', 'aspect', 'qualityHint',
       'micGain', 'micGainValue', 'systemGain', 'systemGainValue',
-      'prompterVisible', 'prompterScript', 'prompterSpeed', 'prompterSpeedValue',
-      'prompterSize', 'prompterSizeValue', 'prompterAutoStart', 'prompterMirror', 'prompterSettings',
-      'countdown', 'countdownBeep',
+      'prompterScript', 'prompterSettings', 'countdown',
     ];
     var els = {};
     ids.forEach(function (id) { els[id] = document.getElementById(id); });
     this.els = els;
     this.bind();
-    this.populateFormats();
-    this.updateSystemAudioHint();
     this.updateQualityHint();
   }
 
@@ -41,22 +41,16 @@
         if (after) after();
       });
     }
-    function check(el, obj, key, after) {
-      el.checked = !!obj[key];
-      el.addEventListener('change', function () {
-        obj[key] = el.checked;
-        AVR.saveSettings();
-        if (after) after();
-      });
-    }
     var str = function (v) { return v; };
     var num = function (v) { return Number(v); };
-    var videoChanged = function () { self.updateQualityHint(); h.videoChanged(); };
 
-    select(e.resolution, 'resolution', str, videoChanged);
-    select(e.fps, 'fps', num, videoChanged);
-    select(e.aspect, 'aspect', str, videoChanged);
-    select(e.quality, 'quality', str, function () { self.updateQualityHint(); h.qualityChanged(); });
+    // One choice sets resolution, frame rate and bitrate together.
+    select(e.videoPreset, 'preset', str, function () {
+      AVR.applyPreset(S);
+      self.updateQualityHint();
+      h.videoChanged();
+    });
+    select(e.aspect, 'aspect', str, function () { self.updateQualityHint(); h.videoChanged(); });
     select(e.countdown, 'countdown', num);
 
     e.videoSource.addEventListener('change', function () {
@@ -69,10 +63,6 @@
       AVR.saveSettings();
       h.deviceChanged('mic');
     });
-
-    check(e.mirrorCamera, S, 'mirror', h.mirrorChanged);
-    check(e.systemAudio, S, 'systemAudio', h.systemAudioChanged);
-    check(e.countdownBeep, S, 'countdownBeep');
 
     e.micGain.value = Math.round(S.micGain * 100);
     e.micGainValue.textContent = e.micGain.value + '%';
@@ -89,9 +79,10 @@
       S.systemGain = Number(e.systemGain.value) / 100;
       e.systemGainValue.textContent = e.systemGain.value + '%';
       AVR.saveSettings();
-      if (h.systemGainChanged) h.systemGainChanged(S.systemGain);
+      h.systemGainChanged(S.systemGain);
     });
 
+    // Speed, text size and mirroring live on the teleprompter's own toolbar.
     var p = S.prompter;
     var prompter = this.prompter;
     e.prompterScript.value = p.text;
@@ -100,13 +91,6 @@
       prompter.setText(p.text);
       AVR.saveSettings();
     });
-    check(e.prompterVisible, p, 'visible', function () { h.prompterVisibilityChanged(p.visible); });
-    check(e.prompterAutoStart, p, 'autoStart');
-    check(e.prompterMirror, p, 'mirror', function () { prompter.applyStyle(); });
-    e.prompterSpeed.addEventListener('input', function () { prompter.setSpeed(Number(e.prompterSpeed.value)); });
-    e.prompterSize.addEventListener('input', function () { prompter.setFontSize(Number(e.prompterSize.value)); });
-    prompter.onStyleChange = function () { self.syncPrompter(); };
-    this.syncPrompter();
 
     $$('.segmented[data-setting]').forEach(function (group) {
       var path = group.getAttribute('data-setting').split('.');
@@ -125,62 +109,6 @@
       });
       sync();
     });
-    $$('.corner-picker button').forEach(function (b) {
-      b.addEventListener('click', function () {
-        var xy = b.getAttribute('data-corner').split(',');
-        S.bubble.x = Number(xy[0]);
-        S.bubble.y = Number(xy[1]);
-        AVR.saveSettings();
-        h.bubbleChanged();
-      });
-    });
-  };
-
-  SettingsPanel.prototype.syncPrompter = function () {
-    var e = this.els;
-    var p = S.prompter;
-    e.prompterSpeed.value = p.speed;
-    e.prompterSize.value = p.fontSize;
-    e.prompterSpeedValue.textContent = String(p.speed);
-    e.prompterSizeValue.textContent = p.fontSize + 'px';
-    e.prompterMirror.checked = !!p.mirror;
-    e.prompterVisible.checked = !!p.visible;
-  };
-
-  SettingsPanel.prototype.populateFormats = function () {
-    var e = this.els;
-    [['video', e.videoFormat, 'videoFormat'], ['audio', e.audioFormat, 'audioFormat']].forEach(function (row) {
-      var kind = row[0];
-      var el = row[1];
-      var key = row[2];
-      var list = AVR.formats.list(kind);
-      el.innerHTML = '';
-      var auto = document.createElement('option');
-      auto.value = 'auto';
-      auto.textContent = list.length ? 'Best for this device (' + list[0].label + ')' : 'Browser default';
-      el.appendChild(auto);
-      list.forEach(function (f) {
-        var o = document.createElement('option');
-        o.value = f.mime;
-        o.textContent = f.label;
-        el.appendChild(o);
-      });
-      el.value = S[key];
-      if (el.value !== S[key]) {
-        el.value = 'auto';
-        S[key] = 'auto';
-      }
-      el.addEventListener('change', function () {
-        S[key] = el.value;
-        AVR.saveSettings();
-      });
-    });
-  };
-
-  SettingsPanel.prototype.updateSystemAudioHint = function () {
-    this.els.systemAudioHint.textContent = (P.isFirefox || P.isSafari)
-      ? 'This browser can record your microphone but not sound playing on the computer. Use Chrome or Edge for that.'
-      : 'In the sharing dialog, tick "Share audio" (for a tab, or the whole screen on Windows).';
   };
 
   SettingsPanel.prototype.updateQualityHint = function () {
@@ -189,7 +117,7 @@
     var size = actual || { width: preset.long, height: preset.short };
     var bits = AVR.formats.videoBitrate(size.width, size.height, S.fps, S.quality) + AVR.formats.audioBitrate(S.quality);
     this.els.qualityHint.textContent = 'About ' + AVR.formatBytes((bits / 8) * 60) + ' per minute at most' +
-      (actual ? ' (' + size.width + '×' + size.height + ')' : '') + '. Simple screens and still shots use much less.';
+      (actual ? ' (' + size.width + '×' + size.height + ')' : '') + '. Simple screens use much less.';
   };
 
   SettingsPanel.prototype.setDevices = function (list) {
@@ -226,12 +154,12 @@
     if (e.videoSource.value !== S.videoDeviceId) e.videoSource.value = '';
     e.audioSource.value = S.audioDeviceId;
     if (e.audioSource.value !== S.audioDeviceId) e.audioSource.value = '';
-    e.mirrorCamera.checked = !!S.mirror;
   };
 
+  // Settings that cannot change while recording (or while a source starts).
   SettingsPanel.prototype.lock = function (locked, micGainLocked, sysGainLocked) {
     var e = this.els;
-    [e.videoSource, e.audioSource, e.resolution, e.fps, e.quality, e.aspect, e.videoFormat, e.audioFormat, e.systemAudio].forEach(function (el) {
+    [e.videoSource, e.audioSource, e.videoPreset, e.aspect].forEach(function (el) {
       el.disabled = locked;
     });
     e.micGain.disabled = !!micGainLocked;
@@ -243,6 +171,9 @@
     e.prompterSettings.open = true;
     e.prompterScript.focus();
   };
+
+  // The script editor is the only prompter field here, so nothing to sync.
+  SettingsPanel.prototype.syncPrompter = function () {};
 
   AVR.SettingsPanel = SettingsPanel;
 })(window.AVR = window.AVR || {});

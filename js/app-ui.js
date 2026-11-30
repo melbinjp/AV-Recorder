@@ -43,12 +43,10 @@
     e.reshareBtn.addEventListener('click', function () { self.reshareScreen(); });
     e.camToggleBtn.addEventListener('click', function () { self.toggleCamera(); });
     e.flipBtn.addEventListener('click', function () { self.flipCamera(); });
-    e.snapshotBtn.addEventListener('click', function () { self.snapshot(); });
     e.prompterBtn.addEventListener('click', function () { self.setPrompterVisible(!S.prompter.visible); });
     e.popoutBtn.addEventListener('click', function () { self.toggleFloating(); });
 
     this.prompter.onEdit = function () { self.panel.openPrompterEditor(); };
-    this.prompter.onFloat = function () { self.toggleFloating(); };
     this.prompter.onClose = function () { self.setPrompterVisible(false); };
 
     e.floatPanel.addEventListener('click', function (ev) {
@@ -399,7 +397,6 @@
     var m = MODES[mode];
     var live = st === 'recording' || st === 'paused';
     var screenLive = m.screen && (st === 'countdown' || live);
-    var hasPreview = st === 'preview' || st === 'countdown' || live;
     var hasMic = !!this.sources.get('mic');
     var bubble = !!(this.compositor && this.compositor.layout === 'bubble');
 
@@ -453,8 +450,6 @@
     e.flipBtn.hidden = !(P.isMobile && m.cam && this.cameraCount !== 1 && this.cameraCount !== 0);
     e.flipBtn.disabled = live || st === 'countdown' || st === 'starting';
 
-    e.snapshotBtn.hidden = mode === 'audio' || st === 'idle';
-    e.snapshotBtn.disabled = mode === 'audio' || !hasPreview;
     e.prompterBtn.setAttribute('aria-pressed', String(!!S.prompter.visible));
     e.prompterBtn.classList.toggle('active', !!S.prompter.visible);
 
@@ -467,9 +462,6 @@
       'picture-in-picture',
       isFloated ? 'Dock window' : (S.prompter.visible ? 'Float teleprompter' : 'Float controls')
     );
-    if (e.prompterFloatBtn) {
-      e.prompterFloatBtn.hidden = !(canFloat && !isFloated && !this.capturesFullSingleScreen());
-    }
 
     // Settings that cannot change mid-recording
     var hasSysAudio = !!this.sources.track('screen', 'audio');

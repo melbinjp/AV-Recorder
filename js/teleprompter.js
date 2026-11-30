@@ -20,7 +20,6 @@
     this.raf = 0;
     this.rafWin = null;
     this.onEdit = null;
-    this.onFloat = null;
     this.onClose = null;
     this.onStyleChange = null;
     this._bind();
@@ -42,7 +41,6 @@
       else if (action === 'bigger') self.setFontSize(self.s.fontSize + 4);
       else if (action === 'mirror') { self.s.mirror = !self.s.mirror; self.applyStyle(); self.save(); }
       else if (action === 'edit' && self.onEdit) self.onEdit();
-      else if (action === 'float' && self.onFloat) self.onFloat();
       else if (action === 'close' && self.onClose) self.onClose();
     });
 

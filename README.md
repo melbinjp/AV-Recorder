@@ -15,7 +15,7 @@ Everything happens on your device. There are no accounts, no uploads and no trac
 - **Audio**: voice-overs, podcasts and notes, with a live level display.
 - Your microphone and the computer's sound are mixed into one track, so neither gets dropped.
 - Pause and resume, a 3/5/10-second countdown with optional beeps, and mute during recording.
-- Choose 720p to 4K at 24/30/60 fps, a quality level (YouTube's recommended bitrates by default), and the file format.
+- One quality choice: Smooth (720p), Standard (1080p) or Sharp (1440p), all at 30 fps with YouTube's recommended bitrates. The file format is picked for you (MP4 where the browser can).
 
 **For creators**
 - **Teleprompter**: your script scrolls over the preview while you record. It's never part of the video. Speed, text size, mirroring for prompter glass, and auto-start with recording.

@@ -444,6 +444,33 @@ test('a camera take records the raw microphone, keeps its sound, and plays back 
   await context.close();
 });
 
+test('the settings panel is short: one quality choice, and the rest is automatic', async () => {
+  // Settings saved by an older version (4K at 60 fps) map onto the nearest preset at 30 fps.
+  const { page, errors, context } = await openApp(browser, server.url, {
+    settings: { resolution: '2160', fps: 60, quality: 'max' },
+  });
+  const s = await page.evaluate(() => {
+    const A = window.AVR.settings;
+    return { preset: A.preset, resolution: A.resolution, fps: A.fps, systemAudio: A.systemAudio, countdownBeep: A.countdownBeep };
+  });
+  assert.deepEqual(s, { preset: 'sharp', resolution: '1440', fps: 30, systemAudio: true, countdownBeep: true });
+
+  // Controls that used to be here are gone: each is now automatic.
+  for (const id of ['resolution', 'fps', 'quality', 'videoFormat', 'audioFormat', 'mirrorCamera', 'systemAudio',
+    'countdownBeep', 'floatingControls', 'prompterSpeed', 'prompterAutoStart', 'snapshotBtn', 'sampleNoiseBtn']) {
+    assert.equal(await page.locator('#' + id).count(), 0, `#${id} should not be on the page`);
+  }
+  // What is left: devices, one quality choice, two volumes and the countdown.
+  await page.locator('summary', { hasText: 'Video quality' }).click();
+  await page.waitForFunction(() => !document.getElementById('videoPreset').disabled);
+  await page.selectOption('#videoPreset', 'smooth');
+  const smooth = await page.evaluate(() => ({ r: window.AVR.settings.resolution, f: window.AVR.settings.fps }));
+  assert.deepEqual(smooth, { r: '720', f: 30 });
+  assert.ok(await page.locator('.settings-panel input, .settings-panel select, .settings-panel textarea').count() <= 10);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 // RMS level of the recording under review, in dBFS.
 function audioLevelDb(page) {
   return page.evaluate(async () => {
